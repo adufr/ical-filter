@@ -1,0 +1,27 @@
+services:
+  postgres:
+    image: postgres:18.2-alpine
+    restart: unless-stopped
+    ports:
+      - '5452:5432'
+    environment:
+      POSTGRES_DB: ical_filter
+      POSTGRES_USER: ical_filter
+      POSTGRES_PASSWORD: ical_filter
+    volumes:
+      - ical-filter-postgres:/var/lib/postgresql
+
+  postgres-test:
+    image: postgres:18.2-alpine
+    restart: unless-stopped
+    ports:
+      - '5453:5432'
+    environment:
+      POSTGRES_DB: ical_filter_test
+      POSTGRES_USER: ical_filter
+      POSTGRES_PASSWORD: ical_filter
+    tmpfs:
+      - /var/lib/postgresql
+
+volumes:
+  ical-filter-postgres:

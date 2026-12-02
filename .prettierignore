@@ -1,0 +1,4 @@
+# Owned by AdonisJS generators and pnpm.
+.adonisjs/
+database/schema.ts
+pnpm-lock.yaml

@@ -1,7 +1,0 @@
-@import 'tailwindcss';
-@import '@nuxt/ui-pro';
-
-@theme {
-  /* fonts are automatically downloaded thanks to @nuxjs/fonts */
-  --font-sans: 'Lexend', sans-serif;
-}

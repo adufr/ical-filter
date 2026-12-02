@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="icon" href="/favicon.ico" />
+    <title data-inertia>iCalFilter</title>
+    <meta name="description" content="Filter and rename events from any iCalendar feed, then share the result with a short link." />
+    <meta property="og:site_name" content="iCalFilter" />
+    <meta property="og:image" content="https://ical-filter.arthurdufour.dev/social-card.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    @if(app.inProduction)
+      <script defer data-domain="ical-filter.arthurdufour.dev" src="https://plausible.arthurdufour.dev/js/script.js" nonce="{{ cspNonce }}"></script>
+    @end
+
+    @vite(['inertia/app.ts'], { nonce: cspNonce })
+    @inertiaHead()
+    @stack('dumper')
+  </head>
+
+  <body class="antialiased">
+    @inertia()
+  </body>
+
+</html>
