@@ -50,6 +50,10 @@ async function runImport() {
     toast.success(title)
   }
 }
+// They exist nowhere else, so discarding is permanent.
+function discardV1() {
+  if (confirm('Delete these calendars from this browser? This cannot be undone.')) v1.value = []
+}
 const updatedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 </script>
 
@@ -83,7 +87,7 @@ const updatedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }
           <Button size="sm" :disabled="importing" @click="runImport">
             <LoaderCircle v-if="importing" class="animate-spin" /> Import
           </Button>
-          <Button size="sm" variant="ghost" @click="v1 = []">Discard</Button>
+          <Button size="sm" variant="ghost" @click="discardV1">Discard</Button>
         </div>
       </AlertDescription>
     </Alert>

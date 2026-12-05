@@ -21,6 +21,9 @@ router.post('/preview', [CalendarsController, 'preview']).use(fetchThrottle).as(
 // Feeds are polled by calendar servers (one Google IP serves many users), so no per-IP throttle.
 router.get('/c/:id.ics', [CalendarsController, 'feed']).as('calendars.feed')
 router.get('/api/ical', [CalendarsController, 'legacyFeed']).as('legacyFeed')
+// v1 bookmarks: its ids were browser-local, so send people to the list where the import lives.
+router.get('/edit/:id', ({ response }) => response.redirect('/calendars'))
+router.get('/calendars/create', ({ response }) => response.redirect('/calendars/new'))
 
 router.get('/c/:id', [CalendarsController, 'show']).as('calendars.show')
 router.get('/c/:id/edit', [CalendarsController, 'edit']).as('calendars.edit')

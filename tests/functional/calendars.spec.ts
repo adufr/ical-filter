@@ -208,6 +208,15 @@ test.group('Calendars', (group) => {
     response.assertStatus(400)
   })
 
+  test('v1 page URLs redirect to their v2 equivalents', async ({ client }) => {
+    const edit = await client.get('/edit/some-v1-id').redirects(0)
+    edit.assertStatus(302)
+    edit.assertHeader('location', '/calendars')
+
+    const create = await client.get('/calendars/create').redirects(0)
+    create.assertHeader('location', '/calendars/new')
+  })
+
   test('unknown calendar id is a 404', async ({ client }) => {
     const response = await client.get('/c/doesnotexist.ics')
     response.assertStatus(404)

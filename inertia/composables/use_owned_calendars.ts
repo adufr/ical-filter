@@ -31,8 +31,10 @@ export function useOwnedCalendars() {
 
   /** Saves each v1 calendar server-side; the ones that fail validation stay in v1 storage. */
   async function importV1() {
+    const pending = [...v1.value]
     const failed: V1Calendar[] = []
-    for (const calendar of v1.value) {
+    while (pending.length > 0) {
+      const calendar = pending.shift()!
       try {
         const { id, key } = await postJson<OwnedCalendar>('/calendars', {
           name: calendar.name,
@@ -46,8 +48,9 @@ export function useOwnedCalendars() {
       } catch {
         failed.push(calendar)
       }
+      // Persist after each one so a closed tab mid-import doesn't re-import (and duplicate) on retry.
+      v1.value = [...failed, ...pending]
     }
-    v1.value = failed
     return failed.length
   }
 
