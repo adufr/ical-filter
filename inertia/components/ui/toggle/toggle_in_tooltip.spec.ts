@@ -25,6 +25,7 @@ test('toggle inside a tooltip trigger toggles without submitting the form', asyn
   expect(button.attributes('type')).toBe('button')
   await button.trigger('click')
   expect(cs.value).toBe(true)
+  expect(button.attributes('aria-pressed')).toBe('true')
   expect(submits).toBe(0)
   wrapper.unmount()
 })
