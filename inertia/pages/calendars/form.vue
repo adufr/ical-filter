@@ -347,7 +347,7 @@ async function copyEditLink() {
                 </p>
               </div>
               <Tooltip>
-                <TooltipTrigger as-child>
+                <TooltipTrigger as-child type="button">
                   <Toggle v-model="rule.cs" aria-label="Case sensitive">
                     <CaseSensitive />
                   </Toggle>
@@ -415,7 +415,7 @@ async function copyEditLink() {
                 />
               </div>
               <Tooltip>
-                <TooltipTrigger as-child>
+                <TooltipTrigger as-child type="button">
                   <Toggle v-model="replacement.cs" aria-label="Case sensitive">
                     <CaseSensitive />
                   </Toggle>
