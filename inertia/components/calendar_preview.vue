@@ -1,5 +1,12 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
+import { Check, LoaderCircle, TriangleAlert, X } from '@lucide/vue'
+import { Alert, AlertTitle } from '~/components/ui/alert'
+import { Badge } from '~/components/ui/badge'
+import { Card, CardHeader, CardTitle } from '~/components/ui/card'
+import { Label } from '~/components/ui/label'
+import { Skeleton } from '~/components/ui/skeleton'
+import { Switch } from '~/components/ui/switch'
 import { postJson } from '~/utils/calendars'
 
 interface PreviewEvent {
@@ -89,78 +96,72 @@ const timeLabel = (event: PreviewEvent) =>
 </script>
 
 <template>
-  <UCard :ui="{ body: 'p-0 sm:p-0' }">
-    <template #header>
-      <div class="flex flex-wrap items-center justify-between gap-2">
+  <Card class="gap-0 overflow-hidden py-0">
+    <CardHeader
+      class="flex flex-wrap items-center justify-between gap-2 border-b py-4 [.border-b]:pb-4"
+    >
+      <div class="flex items-center gap-2">
+        <CardTitle>Preview</CardTitle>
+        <LoaderCircle v-if="loading" class="size-4 animate-spin text-muted-foreground" />
+      </div>
+      <div v-if="preview" class="flex items-center gap-3">
+        <Badge variant="secondary" class="tabular-nums">
+          {{ preview.kept }} / {{ preview.total }} kept
+        </Badge>
         <div class="flex items-center gap-2">
-          <h2 class="font-semibold text-highlighted">Preview</h2>
-          <UIcon
-            v-if="loading"
-            name="i-lucide-loader-circle"
-            class="size-4 animate-spin text-muted"
-          />
-        </div>
-        <div v-if="preview" class="flex items-center gap-3">
-          <UBadge color="primary" variant="subtle">
-            {{ preview.kept }} / {{ preview.total }} events kept
-          </UBadge>
-          <USwitch v-model="showDropped" size="sm" label="Show filtered out" />
+          <Switch id="show-dropped" v-model="showDropped" />
+          <Label for="show-dropped" class="text-xs font-normal">Show filtered out</Label>
         </div>
       </div>
-    </template>
+    </CardHeader>
 
     <div class="max-h-[32rem] overflow-y-auto">
-      <p v-if="!request" class="p-6 text-sm text-muted">
+      <p v-if="!request" class="p-6 text-sm text-muted-foreground">
         Paste an iCalendar URL to see its upcoming events here.
       </p>
-      <UAlert
-        v-else-if="error"
-        class="m-4 w-auto"
-        color="error"
-        variant="subtle"
-        icon="i-lucide-triangle-alert"
-        :title="error"
-      />
+      <Alert v-else-if="error" variant="destructive" class="m-4 w-auto">
+        <TriangleAlert />
+        <AlertTitle>{{ error }}</AlertTitle>
+      </Alert>
       <div v-else-if="!preview" class="space-y-3 p-4">
-        <USkeleton v-for="index in 5" :key="index" class="h-10" />
+        <Skeleton v-for="index in 5" :key="index" class="h-10" />
       </div>
-      <p v-else-if="days.length === 0" class="p-6 text-sm text-muted">No upcoming events.</p>
+      <p v-else-if="days.length === 0" class="p-6 text-sm text-muted-foreground">
+        No upcoming events.
+      </p>
       <section v-for="[day, events] in days" v-else :key="day">
         <h3
-          class="sticky top-0 border-y border-default bg-elevated/90 px-4 py-1.5 text-xs font-medium tracking-wide text-muted uppercase backdrop-blur"
+          class="sticky top-0 border-b bg-muted/90 px-4 py-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase backdrop-blur"
         >
           {{ day }}
         </h3>
-        <ul>
+        <ul class="divide-y">
           <li
             v-for="event in events"
             :key="event.uid + event.start"
             class="flex items-baseline gap-3 px-4 py-2 text-sm"
             :class="event.kept ? '' : 'opacity-50'"
           >
-            <span class="w-14 shrink-0 text-xs text-muted tabular-nums">{{
+            <span class="w-14 shrink-0 text-xs text-muted-foreground tabular-nums">{{
               timeLabel(event)
             }}</span>
             <span class="min-w-0 flex-1">
-              <span
-                class="block truncate"
-                :class="event.kept ? 'font-medium text-highlighted' : 'line-through'"
-              >
+              <span class="block truncate" :class="event.kept ? 'font-medium' : 'line-through'">
                 {{ event.summary || '(no title)' }}
               </span>
-              <span v-if="event.location" class="block truncate text-xs text-muted">
+              <span v-if="event.location" class="block truncate text-xs text-muted-foreground">
                 {{ event.location }}
               </span>
             </span>
-            <UIcon
-              :name="event.kept ? 'i-lucide-check' : 'i-lucide-x'"
-              :class="event.kept ? 'text-primary' : 'text-muted'"
-              class="size-4 shrink-0 self-center"
-              :aria-label="event.kept ? 'Kept' : 'Filtered out'"
+            <Check v-if="event.kept" class="size-4 shrink-0 self-center" aria-label="Kept" />
+            <X
+              v-else
+              class="size-4 shrink-0 self-center text-muted-foreground"
+              aria-label="Filtered out"
             />
           </li>
         </ul>
       </section>
     </div>
-  </UCard>
+  </Card>
 </template>

@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import adonisjs from '@adonisjs/vite/client'
-import ui from '@nuxt/ui/vite'
+import tailwindcss from '@tailwindcss/vite'
 
 export default defineConfig({
   // Only emit the browser environment: all Inertia pages are client-rendered.
@@ -13,20 +13,7 @@ export default defineConfig({
 
   plugins: [
     vue(),
-    ui({
-      router: 'inertia',
-      icon: {
-        clientBundle: {
-          scan: true,
-        },
-      },
-      ui: {
-        colors: {
-          primary: 'emerald',
-          neutral: 'slate',
-        },
-      },
-    }),
+    tailwindcss(),
     adonisjs({
       entryPoints: ['inertia/app.ts'],
       reload: ['resources/views/**/*.edge'],

@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { onUnmounted, watch } from 'vue'
 import { router, usePage } from '@inertiajs/vue3'
+import { toast } from 'vue-sonner'
+import { Toaster } from '~/components/ui/sonner'
+import { TooltipProvider } from '~/components/ui/tooltip'
 
 const page = usePage()
-const toast = useToast()
 
 // Replace Inertia's default error modal (raw HTML in an iframe) with a toast.
 const showGenericError = () => {
-  toast.add({ title: 'Something went wrong, please try again.', color: 'error' })
+  toast.error('Something went wrong, please try again.')
   return false
 }
 const removeListeners = [
@@ -20,15 +22,16 @@ watch(
   () => page.flash,
   (value) => {
     const messages = (value ?? {}) as { error?: string; success?: string }
-    if (messages.error) toast.add({ title: messages.error, color: 'error' })
-    if (messages.success) toast.add({ title: messages.success, color: 'success' })
+    if (messages.error) toast.error(messages.error)
+    if (messages.success) toast.success(messages.success)
   },
   { immediate: true }
 )
 </script>
 
 <template>
-  <UApp>
+  <TooltipProvider>
     <slot />
-  </UApp>
+  </TooltipProvider>
+  <Toaster position="bottom-right" />
 </template>

@@ -1,6 +1,7 @@
 <template>
-  <p class="flex items-center gap-2 text-xl font-extrabold tracking-tight">
-    <UIcon name="i-lucide-calendar-check" class="size-6 text-primary" />
-    <span>iCal<span class="text-primary">Filter</span></span>
+  <p class="flex items-center gap-2 text-lg font-semibold tracking-tight">
+    <!-- Same artwork as favicon.ico. Bound so Vite leaves it to Adonis static; the white tile keeps the navy outline visible in dark mode. -->
+    <img :src="'/logo.png'" alt="" class="size-7 rounded-md dark:bg-white dark:p-0.5" />
+    <span>iCalFilter</span>
   </p>
 </template>

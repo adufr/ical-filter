@@ -13,8 +13,6 @@
   "include": [
     "./**/*.ts",
     "./**/*.vue",
-    "../auto-imports.d.ts",
-    "../components.d.ts",
     "../.adonisjs/client/**/*.ts",
     "../.adonisjs/server/**/*.ts"
   ]

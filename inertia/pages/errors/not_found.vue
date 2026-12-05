@@ -1,6 +1,14 @@
+<script setup lang="ts">
+import { Link } from '@inertiajs/vue3'
+import { ArrowLeft } from '@lucide/vue'
+import { Button } from '~/components/ui/button'
+</script>
+
 <template>
-  <UContainer class="flex flex-col items-center gap-6 py-24 text-center">
-    <h1 class="text-3xl font-semibold text-highlighted">Page not found</h1>
-    <UButton to="/" size="xl" icon="i-lucide-arrow-left" label="Home" />
-  </UContainer>
+  <div class="mx-auto flex max-w-6xl flex-col items-center gap-6 px-4 py-24 text-center">
+    <h1 class="text-3xl font-semibold tracking-tight">Page not found</h1>
+    <Button size="lg" as-child>
+      <Link href="/"><ArrowLeft /> Home</Link>
+    </Button>
+  </div>
 </template>

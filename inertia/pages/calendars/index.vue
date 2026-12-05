@@ -1,7 +1,13 @@
 <script setup lang="ts">
-import { Head } from '@inertiajs/vue3'
+import { Head, Link } from '@inertiajs/vue3'
+import { CalendarPlus, History, LoaderCircle, Pencil, Plus } from '@lucide/vue'
+import { toast } from 'vue-sonner'
 import { onMounted, ref, watch } from 'vue'
 import type { Rule } from '#calendar_types'
+import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert'
+import { Button } from '~/components/ui/button'
+import { Card } from '~/components/ui/card'
+import { Skeleton } from '~/components/ui/skeleton'
 import { useOwnedCalendars } from '~/composables/use_owned_calendars'
 
 interface Summary {
@@ -13,7 +19,6 @@ interface Summary {
 
 const { owned, v1, importV1 } = useOwnedCalendars()
 const calendars = ref<Summary[] | null>(null)
-const toast = useToast()
 
 async function load() {
   if (owned.value.length === 0) {
@@ -38,11 +43,12 @@ async function runImport() {
   const count = v1.value.length
   const failed = await importV1()
   importing.value = false
-  toast.add({
-    title: `Imported ${count - failed} calendar${count - failed === 1 ? '' : 's'}`,
-    description: failed ? `${failed} could not be imported (invalid URL or rules).` : undefined,
-    color: failed ? 'warning' : 'success',
-  })
+  const title = `Imported ${count - failed} calendar${count - failed === 1 ? '' : 's'}`
+  if (failed) {
+    toast.warning(title, { description: `${failed} could not be imported (invalid URL or rules).` })
+  } else {
+    toast.success(title)
+  }
 }
 const updatedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 </script>
@@ -50,69 +56,84 @@ const updatedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }
 <template>
   <Head title="My calendars" />
 
-  <UContainer class="py-8 sm:py-12">
+  <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
     <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-bold text-highlighted sm:text-3xl">My calendars</h1>
-        <p class="text-sm text-muted">
+        <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">My calendars</h1>
+        <p class="text-sm text-muted-foreground">
           Calendars you created in this browser. Open an edit link to add one from elsewhere.
         </p>
       </div>
-      <UButton to="/calendars/new" icon="i-lucide-plus" label="New calendar" />
+      <Button as-child>
+        <Link href="/calendars/new"><Plus /> New calendar</Link>
+      </Button>
     </div>
 
-    <UAlert
-      v-if="v1.length > 0"
-      class="mb-6"
-      color="info"
-      variant="subtle"
-      icon="i-lucide-history"
-      :title="`${v1.length} calendar${v1.length === 1 ? '' : 's'} from the previous version`"
-      description="Import them to get short links you can share. Your existing subscription links keep working either way."
-    >
-      <template #actions>
-        <UButton :loading="importing" label="Import" @click="runImport" />
-        <UButton color="neutral" variant="ghost" label="Discard" @click="v1 = []" />
-      </template>
-    </UAlert>
+    <Alert v-if="v1.length > 0" class="mb-6">
+      <History />
+      <AlertTitle>
+        {{ v1.length }} calendar{{ v1.length === 1 ? '' : 's' }} from the previous version
+      </AlertTitle>
+      <AlertDescription>
+        <p>
+          Import them to get short links you can share. Your existing subscription links keep
+          working either way.
+        </p>
+        <div class="mt-2 flex gap-2">
+          <Button size="sm" :disabled="importing" @click="runImport">
+            <LoaderCircle v-if="importing" class="animate-spin" /> Import
+          </Button>
+          <Button size="sm" variant="ghost" @click="v1 = []">Discard</Button>
+        </div>
+      </AlertDescription>
+    </Alert>
 
     <div v-if="calendars === null" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      <USkeleton v-for="index in 3" :key="index" class="h-28" />
+      <Skeleton v-for="index in 3" :key="index" class="h-24" />
     </div>
 
-    <UEmpty
+    <div
       v-else-if="calendars.length === 0"
-      icon="i-lucide-calendar-plus"
-      title="No calendars yet"
-      description="Create a filtered calendar from any iCalendar link."
-      :actions="[{ label: 'Create a calendar', icon: 'i-lucide-plus', to: '/calendars/new' }]"
-    />
+      class="flex flex-col items-center rounded-xl border border-dashed px-6 py-16 text-center"
+    >
+      <span class="mb-4 flex size-10 items-center justify-center rounded-md border">
+        <CalendarPlus class="size-5" />
+      </span>
+      <h2 class="font-medium">No calendars yet</h2>
+      <p class="mt-1 mb-6 text-sm text-muted-foreground">
+        Create a filtered calendar from any iCalendar link.
+      </p>
+      <Button as-child>
+        <Link href="/calendars/new"><Plus /> Create a calendar</Link>
+      </Button>
+    </div>
 
     <ul v-else class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <li v-for="calendar in calendars" :key="calendar.id">
-        <UCard class="h-full">
-          <div class="flex items-start justify-between gap-2">
-            <ULink :to="`/c/${calendar.id}`" class="min-w-0">
-              <h2 class="truncate font-semibold text-highlighted hover:underline">
-                {{ calendar.name }}
-              </h2>
-              <p class="text-xs text-muted">
-                {{ calendar.rules.length }} rule{{ calendar.rules.length === 1 ? '' : 's' }}
-                <template v-if="calendar.updatedAt">
-                  · updated {{ updatedFormat.format(new Date(calendar.updatedAt)) }}
-                </template>
-              </p>
-            </ULink>
-            <UButton
-              :to="`/c/${calendar.id}/edit?key=${keyFor(calendar.id)}`"
-              icon="i-lucide-pencil"
-              color="neutral"
-              variant="ghost"
+        <Card
+          class="h-full flex-row items-start justify-between gap-2 px-6 transition-colors hover:bg-muted/40"
+        >
+          <Link :href="`/c/${calendar.id}`" class="min-w-0">
+            <h2 class="truncate font-medium hover:underline">
+              {{ calendar.name }}
+            </h2>
+            <p class="text-xs text-muted-foreground">
+              {{ calendar.rules.length }} rule{{ calendar.rules.length === 1 ? '' : 's' }}
+              <template v-if="calendar.updatedAt">
+                · updated {{ updatedFormat.format(new Date(calendar.updatedAt)) }}
+              </template>
+            </p>
+          </Link>
+          <Button variant="ghost" size="icon-sm" as-child>
+            <Link
+              :href="`/c/${calendar.id}/edit?key=${keyFor(calendar.id)}`"
               :aria-label="`Edit ${calendar.name}`"
-            />
-          </div>
-        </UCard>
+            >
+              <Pencil />
+            </Link>
+          </Button>
+        </Card>
       </li>
     </ul>
-  </UContainer>
+  </div>
 </template>

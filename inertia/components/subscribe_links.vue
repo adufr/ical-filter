@@ -1,60 +1,44 @@
 <script setup lang="ts">
+import { Calendar, CalendarPlus, Copy, Mail, Share2 } from '@lucide/vue'
 import { computed } from 'vue'
+import { toast } from 'vue-sonner'
+import { Button } from '~/components/ui/button'
+import { Input } from '~/components/ui/input'
 import { calendarLinks } from '~/utils/calendars'
 
 const props = defineProps<{ id: string; name: string }>()
 const links = computed(() => calendarLinks(props.id, props.name))
-const toast = useToast()
 
 async function copy(text: string, what: string) {
   await navigator.clipboard.writeText(text)
-  toast.add({ title: `${what} copied`, color: 'success', icon: 'i-lucide-clipboard-check' })
+  toast.success(`${what} copied`)
 }
 </script>
 
 <template>
   <div class="space-y-3">
-    <UFieldGroup class="w-full">
-      <UInput :model-value="links.feed" readonly class="flex-1" aria-label="Feed URL" />
-      <UButton
-        icon="i-lucide-copy"
-        color="neutral"
-        variant="subtle"
-        label="Copy"
-        @click="copy(links.feed, 'Feed URL')"
+    <div class="flex gap-2">
+      <Input
+        :model-value="links.feed"
+        readonly
+        class="flex-1 font-mono text-xs"
+        aria-label="Feed URL"
       />
-    </UFieldGroup>
+      <Button variant="secondary" @click="copy(links.feed, 'Feed URL')"><Copy /> Copy</Button>
+    </div>
     <div class="flex flex-wrap gap-2">
-      <UButton
-        :to="links.google"
-        target="_blank"
-        icon="i-simple-icons-googlecalendar"
-        color="neutral"
-        variant="outline"
-        label="Google Calendar"
-      />
-      <UButton
-        :to="links.webcal"
-        icon="i-simple-icons-apple"
-        color="neutral"
-        variant="outline"
-        label="Apple Calendar"
-      />
-      <UButton
-        :to="links.outlook"
-        target="_blank"
-        icon="i-lucide-mail"
-        color="neutral"
-        variant="outline"
-        label="Outlook"
-      />
-      <UButton
-        icon="i-lucide-share-2"
-        color="neutral"
-        variant="ghost"
-        label="Copy share link"
-        @click="copy(links.page, 'Share link')"
-      />
+      <Button variant="outline" size="sm" as-child>
+        <a :href="links.google" target="_blank" rel="noopener"><CalendarPlus /> Google Calendar</a>
+      </Button>
+      <Button variant="outline" size="sm" as-child>
+        <a :href="links.webcal"><Calendar /> Apple Calendar</a>
+      </Button>
+      <Button variant="outline" size="sm" as-child>
+        <a :href="links.outlook" target="_blank" rel="noopener"><Mail /> Outlook</a>
+      </Button>
+      <Button variant="ghost" size="sm" @click="copy(links.page, 'Share link')">
+        <Share2 /> Copy share link
+      </Button>
     </div>
   </div>
 </template>

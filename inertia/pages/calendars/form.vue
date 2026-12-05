@@ -1,9 +1,58 @@
 <script setup lang="ts">
-import { Head, router, useForm } from '@inertiajs/vue3'
+import { Head, Link, router, useForm } from '@inertiajs/vue3'
+import {
+  ArrowLeft,
+  ArrowRight,
+  CaseSensitive,
+  Check,
+  ChevronsUpDown,
+  Copy,
+  KeyRound,
+  LoaderCircle,
+  Lock,
+  Plus,
+  Save,
+  Trash2,
+  X,
+} from '@lucide/vue'
+import { toast } from 'vue-sonner'
 import { computed, ref, watch } from 'vue'
 import { type ReplaceRule, type Rule, ruleFields, ruleTypes } from '#calendar_types'
 import CalendarPreview from '~/components/calendar_preview.vue'
 import SubscribeLinks from '~/components/subscribe_links.vue'
+import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert'
+import { Button } from '~/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '~/components/ui/card'
+import {
+  Combobox,
+  ComboboxAnchor,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxItemIndicator,
+  ComboboxList,
+  ComboboxTrigger,
+} from '~/components/ui/combobox'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '~/components/ui/dialog'
+import { Input } from '~/components/ui/input'
+import { Label } from '~/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '~/components/ui/select'
+import { Switch } from '~/components/ui/switch'
+import { Toggle } from '~/components/ui/toggle'
+import { Tooltip, TooltipContent, TooltipTrigger } from '~/components/ui/tooltip'
 import { useOwnedCalendars } from '~/composables/use_owned_calendars'
 import { fieldOptions, typeOptions } from '~/utils/calendars'
 
@@ -109,296 +158,354 @@ const editLink = computed(() =>
     ? `${window.location.origin}/c/${props.calendar.id}/edit?key=${props.editKey}`
     : ''
 )
-const toast = useToast()
 async function copyEditLink() {
   await navigator.clipboard.writeText(editLink.value)
-  toast.add({ title: 'Edit link copied', color: 'success', icon: 'i-lucide-clipboard-check' })
+  toast.success('Edit link copied')
 }
 </script>
 
 <template>
   <Head :title="title" />
 
-  <UContainer class="py-8 sm:py-12">
+  <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
     <div class="mb-8 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <ULink
-          :to="calendar ? `/c/${calendar.id}` : '/calendars'"
-          class="mb-2 inline-flex items-center gap-1 text-sm text-muted hover:text-highlighted"
+        <Link
+          :href="calendar ? `/c/${calendar.id}` : '/calendars'"
+          class="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
         >
-          <UIcon name="i-lucide-arrow-left" />
+          <ArrowLeft class="size-4" />
           {{ calendar ? 'Public page' : 'My calendars' }}
-        </ULink>
-        <h1 class="text-2xl font-bold text-highlighted sm:text-3xl">{{ title }}</h1>
+        </Link>
+        <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">{{ title }}</h1>
       </div>
-      <div v-if="calendar" class="flex gap-2">
-        <UButton
-          icon="i-lucide-trash-2"
-          color="error"
-          variant="ghost"
-          label="Delete"
-          @click="deleteOpen = true"
-        />
-      </div>
+      <Button
+        v-if="calendar"
+        variant="ghost"
+        class="text-destructive hover:text-destructive"
+        @click="deleteOpen = true"
+      >
+        <Trash2 /> Delete
+      </Button>
     </div>
 
     <div class="grid gap-8 lg:grid-cols-2">
       <form class="space-y-6" @submit.prevent="submit">
-        <UCard>
-          <template #header>
-            <h2 class="font-semibold text-highlighted">Source</h2>
-          </template>
-          <div class="space-y-4">
-            <UFormField label="Name" :error="form.errors.name" required>
-              <UInput v-model="form.name" placeholder="Work events only" class="w-full" />
-            </UFormField>
+        <Card>
+          <CardHeader>
+            <CardTitle>Source</CardTitle>
+          </CardHeader>
+          <CardContent class="space-y-5">
+            <div class="space-y-2">
+              <Label for="name">Name <span class="text-destructive">*</span></Label>
+              <Input
+                id="name"
+                v-model="form.name"
+                placeholder="Work events only"
+                required
+                :aria-invalid="!!form.errors.name"
+              />
+              <p v-if="form.errors.name" class="text-sm text-destructive">{{ form.errors.name }}</p>
+            </div>
 
-            <UAlert
-              v-if="duplicateOf && !duplicateOf.sourceUrl"
-              color="info"
-              variant="subtle"
-              icon="i-lucide-lock"
-              title="The source of this calendar is private"
-              description="The rules were copied. Paste the iCalendar URL you want to apply them to."
-            />
+            <Alert v-if="duplicateOf && !duplicateOf.sourceUrl">
+              <Lock />
+              <AlertTitle>The source of this calendar is private</AlertTitle>
+              <AlertDescription>
+                The rules were copied. Paste the iCalendar URL you want to apply them to.
+              </AlertDescription>
+            </Alert>
 
-            <UFormField
-              label="iCalendar URL"
-              description="The .ics or webcal:// link of the calendar to filter."
-              :error="form.errors.url"
-              required
-            >
-              <UInput
+            <div class="space-y-2">
+              <Label for="url">iCalendar URL <span class="text-destructive">*</span></Label>
+              <Input
+                id="url"
                 v-model="form.url"
                 type="url"
                 inputmode="url"
                 placeholder="https://… or webcal://…"
-                icon="i-lucide-link"
-                class="w-full"
+                required
+                :aria-invalid="!!form.errors.url"
               />
-            </UFormField>
+              <p class="text-sm text-muted-foreground">
+                The .ics or webcal:// link of the calendar to filter.
+              </p>
+              <p v-if="form.errors.url" class="text-sm text-destructive">{{ form.errors.url }}</p>
+            </div>
 
-            <UFormField
-              label="Fallback timezone"
-              description="Only used for events whose source gives no timezone."
-              :error="form.errors.timezone"
-            >
-              <USelectMenu
-                v-model="form.timezone"
-                :items="timezones"
-                placeholder="Automatic"
-                clear
-                virtualize
-                class="w-full"
-              />
-            </UFormField>
+            <div class="space-y-2">
+              <Label for="timezone">Fallback timezone</Label>
+              <div class="flex gap-2">
+                <Combobox v-model="form.timezone" class="flex-1">
+                  <ComboboxAnchor as-child>
+                    <ComboboxTrigger as-child>
+                      <Button
+                        id="timezone"
+                        variant="outline"
+                        class="w-full justify-between font-normal"
+                        :class="form.timezone ? '' : 'text-muted-foreground'"
+                      >
+                        {{ form.timezone || 'Automatic' }}
+                        <ChevronsUpDown class="opacity-50" />
+                      </Button>
+                    </ComboboxTrigger>
+                  </ComboboxAnchor>
+                  <ComboboxList class="w-(--reka-popper-anchor-width)">
+                    <ComboboxInput placeholder="Search timezones…" />
+                    <ComboboxEmpty>No timezone found.</ComboboxEmpty>
+                    <div class="max-h-64 overflow-y-auto p-1">
+                      <ComboboxItem v-for="zone in timezones" :key="zone" :value="zone">
+                        {{ zone }}
+                        <ComboboxItemIndicator class="ml-auto"><Check /></ComboboxItemIndicator>
+                      </ComboboxItem>
+                    </div>
+                  </ComboboxList>
+                </Combobox>
+                <Button
+                  v-if="form.timezone"
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Clear timezone"
+                  @click="form.timezone = ''"
+                >
+                  <X />
+                </Button>
+              </div>
+              <p class="text-sm text-muted-foreground">
+                Only used for events whose source gives no timezone.
+              </p>
+              <p v-if="form.errors.timezone" class="text-sm text-destructive">
+                {{ form.errors.timezone }}
+              </p>
+            </div>
 
-            <USwitch
-              v-model="form.sourcePublic"
-              label="Show the source URL to people I share with"
-              description="Off by default: many calendar links contain a private token. When off, others can still subscribe and copy your rules."
-            />
-          </div>
-        </UCard>
+            <div class="flex items-start gap-3 rounded-lg border p-4">
+              <Switch id="source-public" v-model="form.sourcePublic" class="mt-0.5" />
+              <div class="space-y-1">
+                <Label for="source-public">Show the source URL to people I share with</Label>
+                <p class="text-sm text-muted-foreground">
+                  Off by default: many calendar links contain a private token. When off, others can
+                  still subscribe and copy your rules.
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
 
-        <UCard>
-          <template #header>
-            <h2 class="font-semibold text-highlighted">Keep events where…</h2>
-            <p class="text-sm text-muted">
+        <Card>
+          <CardHeader>
+            <CardTitle>Keep events where…</CardTitle>
+            <CardDescription>
               An event is kept when it matches <strong>any</strong> rule. No rules keeps everything.
-            </p>
-          </template>
-          <div class="space-y-3">
+            </CardDescription>
+          </CardHeader>
+          <CardContent class="space-y-3">
             <div
               v-for="(rule, index) in form.rules"
               :key="index"
               class="flex flex-wrap items-start gap-2 sm:flex-nowrap"
             >
-              <USelect
-                v-model="rule.f"
-                :items="fieldOptions"
-                aria-label="Field"
-                class="min-w-0 flex-1 sm:w-32 sm:flex-none"
-              />
-              <USelect
-                v-model="rule.t"
-                :items="typeOptions"
-                aria-label="Condition"
-                class="min-w-0 flex-1 sm:w-40 sm:flex-none"
-              />
-              <UFormField
-                :error="error(`rules.${index}.v`)"
-                class="order-last min-w-0 basis-full sm:order-none sm:basis-auto sm:flex-1"
+              <Select v-model="rule.f">
+                <SelectTrigger aria-label="Field" class="min-w-0 flex-1 sm:w-32 sm:flex-none">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="option in fieldOptions"
+                    :key="option.value"
+                    :value="option.value"
+                  >
+                    {{ option.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <Select v-model="rule.t">
+                <SelectTrigger aria-label="Condition" class="min-w-0 flex-1 sm:w-40 sm:flex-none">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="option in typeOptions"
+                    :key="option.value"
+                    :value="option.value"
+                  >
+                    {{ option.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+              <div
+                class="order-last min-w-0 basis-full space-y-1 sm:order-none sm:basis-auto sm:flex-1"
               >
-                <UInput
+                <Input
                   v-model="rule.v"
                   :placeholder="rule.t === ruleTypes.regex ? '/^standup/i' : 'Value'"
                   aria-label="Value"
-                  class="w-full"
+                  :aria-invalid="!!error(`rules.${index}.v`)"
                 />
-              </UFormField>
-              <UTooltip :text="rule.cs ? 'Case sensitive' : 'Case insensitive'">
-                <UButton
-                  icon="i-lucide-case-sensitive"
-                  :color="rule.cs ? 'primary' : 'neutral'"
-                  :variant="rule.cs ? 'subtle' : 'ghost'"
-                  :aria-pressed="rule.cs"
-                  aria-label="Case sensitive"
-                  @click="rule.cs = !rule.cs"
-                />
-              </UTooltip>
-              <UButton
-                icon="i-lucide-x"
-                color="neutral"
+                <p v-if="error(`rules.${index}.v`)" class="text-sm text-destructive">
+                  {{ error(`rules.${index}.v`) }}
+                </p>
+              </div>
+              <Tooltip>
+                <TooltipTrigger as-child>
+                  <Toggle v-model="rule.cs" aria-label="Case sensitive">
+                    <CaseSensitive />
+                  </Toggle>
+                </TooltipTrigger>
+                <TooltipContent>{{
+                  rule.cs ? 'Case sensitive' : 'Case insensitive'
+                }}</TooltipContent>
+              </Tooltip>
+              <Button
                 variant="ghost"
+                size="icon"
                 aria-label="Remove rule"
                 @click="form.rules.splice(index, 1)"
-              />
+              >
+                <X />
+              </Button>
             </div>
-            <UButton
-              icon="i-lucide-plus"
-              color="neutral"
-              variant="subtle"
-              label="Add a rule"
-              @click="addRule"
-            />
-          </div>
-        </UCard>
+            <Button variant="secondary" size="sm" @click="addRule"><Plus /> Add a rule</Button>
+          </CardContent>
+        </Card>
 
-        <UCard>
-          <template #header>
-            <h2 class="font-semibold text-highlighted">Rename text</h2>
-            <p class="text-sm text-muted">
-              Applied to kept events. Wrap in slashes for a regex: <code>/\[.*?\]\s*/</code>
-            </p>
-          </template>
-          <div class="space-y-3">
+        <Card>
+          <CardHeader>
+            <CardTitle>Rename text</CardTitle>
+            <CardDescription>
+              Applied to kept events. Wrap in slashes for a regex:
+              <code class="rounded bg-muted px-1 font-mono text-xs">/\[.*?\]\s*/</code>
+            </CardDescription>
+          </CardHeader>
+          <CardContent class="space-y-3">
             <div
               v-for="(replacement, index) in form.replacements"
               :key="index"
               class="flex flex-wrap items-start gap-2 sm:flex-nowrap"
             >
-              <USelect
-                v-model="replacement.f"
-                :items="fieldOptions"
-                aria-label="Field"
-                class="min-w-0 flex-1 sm:w-32 sm:flex-none"
-              />
+              <Select v-model="replacement.f">
+                <SelectTrigger aria-label="Field" class="min-w-0 flex-1 sm:w-32 sm:flex-none">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem
+                    v-for="option in fieldOptions"
+                    :key="option.value"
+                    :value="option.value"
+                  >
+                    {{ option.label }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
               <div
                 class="order-last flex min-w-0 basis-full items-center gap-2 sm:order-none sm:basis-auto sm:flex-1"
               >
-                <UInput
+                <Input
                   v-model="replacement.from"
                   placeholder="Replace"
                   aria-label="Replace"
                   class="min-w-0 flex-1"
                 />
-                <UIcon name="i-lucide-arrow-right" class="size-4 shrink-0 text-muted" />
-                <UInput
+                <ArrowRight class="size-4 shrink-0 text-muted-foreground" />
+                <Input
                   v-model="replacement.to"
                   placeholder="With"
                   aria-label="With"
                   class="min-w-0 flex-1"
                 />
               </div>
-              <UTooltip :text="replacement.cs ? 'Case sensitive' : 'Case insensitive'">
-                <UButton
-                  icon="i-lucide-case-sensitive"
-                  :color="replacement.cs ? 'primary' : 'neutral'"
-                  :variant="replacement.cs ? 'subtle' : 'ghost'"
-                  :aria-pressed="replacement.cs"
-                  aria-label="Case sensitive"
-                  @click="replacement.cs = !replacement.cs"
-                />
-              </UTooltip>
-              <UButton
-                icon="i-lucide-x"
-                color="neutral"
+              <Tooltip>
+                <TooltipTrigger as-child>
+                  <Toggle v-model="replacement.cs" aria-label="Case sensitive">
+                    <CaseSensitive />
+                  </Toggle>
+                </TooltipTrigger>
+                <TooltipContent>
+                  {{ replacement.cs ? 'Case sensitive' : 'Case insensitive' }}
+                </TooltipContent>
+              </Tooltip>
+              <Button
                 variant="ghost"
+                size="icon"
                 aria-label="Remove replacement"
                 @click="form.replacements.splice(index, 1)"
-              />
+              >
+                <X />
+              </Button>
             </div>
-            <UButton
-              icon="i-lucide-plus"
-              color="neutral"
-              variant="subtle"
-              label="Add a replacement"
-              @click="addReplacement"
-            />
-          </div>
-        </UCard>
+            <Button variant="secondary" size="sm" @click="addReplacement">
+              <Plus /> Add a replacement
+            </Button>
+          </CardContent>
+        </Card>
 
         <div
-          class="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t border-default bg-default/90 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-lg sm:border"
+          class="sticky bottom-0 -mx-4 flex justify-end gap-2 border-t bg-background/90 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border"
         >
-          <UButton
-            type="submit"
-            icon="i-lucide-save"
-            size="lg"
-            :loading="form.processing"
-            :label="calendar ? 'Save changes' : 'Save and get the link'"
-          />
+          <Button type="submit" size="lg" :disabled="form.processing">
+            <LoaderCircle v-if="form.processing" class="animate-spin" />
+            <Save v-else />
+            {{ calendar ? 'Save changes' : 'Save and get the link' }}
+          </Button>
         </div>
       </form>
 
       <aside class="space-y-6 lg:sticky lg:top-24 lg:self-start">
         <CalendarPreview :request="previewRequest" />
-        <UCard v-if="calendar">
-          <template #header>
-            <h2 class="font-semibold text-highlighted">Subscribe</h2>
-          </template>
-          <SubscribeLinks :id="calendar.id" :name="calendar.name" />
-        </UCard>
+        <Card v-if="calendar">
+          <CardHeader>
+            <CardTitle>Subscribe</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <SubscribeLinks :id="calendar.id" :name="calendar.name" />
+          </CardContent>
+        </Card>
       </aside>
     </div>
-  </UContainer>
+  </div>
 
-  <UModal v-if="calendar" v-model:open="savedOpen" title="Calendar saved">
-    <template #body>
-      <div class="space-y-6">
-        <section class="space-y-2">
-          <h3 class="font-medium text-highlighted">Subscribe or share</h3>
-          <p class="text-sm text-muted">
-            Anyone with the link can subscribe to the filtered feed or copy your rules. Your source
-            URL stays private unless you choose otherwise.
+  <Dialog v-if="calendar" v-model:open="savedOpen">
+    <DialogContent class="sm:max-w-lg">
+      <DialogHeader>
+        <DialogTitle>Calendar saved</DialogTitle>
+        <DialogDescription>
+          Anyone with the link can subscribe to the filtered feed or copy your rules. Your source
+          URL stays private unless you choose otherwise.
+        </DialogDescription>
+      </DialogHeader>
+      <SubscribeLinks :id="calendar.id" :name="calendar.name" />
+      <Alert>
+        <KeyRound />
+        <AlertTitle>Keep your edit link</AlertTitle>
+        <AlertDescription>
+          <p>
+            There are no accounts: this link is the only way to edit or delete this calendar from
+            another browser. Don't share it.
           </p>
-          <SubscribeLinks :id="calendar.id" :name="calendar.name" />
-        </section>
-        <UAlert
-          color="warning"
-          variant="subtle"
-          icon="i-lucide-key-round"
-          title="Keep your edit link"
-          description="There are no accounts: this link is the only way to edit or delete this calendar from another browser. Don't share it."
-        >
-          <template #actions>
-            <UButton
-              color="warning"
-              variant="solid"
-              icon="i-lucide-copy"
-              label="Copy edit link"
-              @click="copyEditLink"
-            />
-          </template>
-        </UAlert>
-      </div>
-    </template>
-    <template #footer>
-      <UButton :to="`/c/${calendar.id}`" variant="ghost" label="View public page" />
-      <UButton class="ms-auto" label="Done" @click="savedOpen = false" />
-    </template>
-  </UModal>
+          <Button size="sm" class="mt-2" @click="copyEditLink"><Copy /> Copy edit link</Button>
+        </AlertDescription>
+      </Alert>
+      <DialogFooter>
+        <Button variant="ghost" as-child>
+          <Link :href="`/c/${calendar.id}`">View public page</Link>
+        </Button>
+        <Button @click="savedOpen = false">Done</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 
-  <UModal v-if="calendar" v-model:open="deleteOpen" title="Delete this calendar?">
-    <template #body>
-      <p class="text-sm text-muted">
-        Everyone subscribed to it will stop receiving events. This can't be undone.
-      </p>
-    </template>
-    <template #footer>
-      <UButton color="neutral" variant="ghost" label="Cancel" @click="deleteOpen = false" />
-      <UButton class="ms-auto" color="error" label="Delete" @click="destroy" />
-    </template>
-  </UModal>
+  <Dialog v-if="calendar" v-model:open="deleteOpen">
+    <DialogContent class="sm:max-w-md">
+      <DialogHeader>
+        <DialogTitle>Delete this calendar?</DialogTitle>
+        <DialogDescription>
+          Everyone subscribed to it will stop receiving events. This can't be undone.
+        </DialogDescription>
+      </DialogHeader>
+      <DialogFooter>
+        <Button variant="ghost" @click="deleteOpen = false">Cancel</Button>
+        <Button variant="destructive" @click="destroy">Delete</Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
 </template>
