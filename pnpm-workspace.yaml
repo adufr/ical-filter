@@ -18,3 +18,10 @@ minimumReleaseAgeExclude:
   - '@vue/runtime-dom'
   - '@vue/server-renderer'
   - '@vue/shared'
+  - '@lucide/vue@1.88.0'
+  - '@volar/language-core@2.4.32'
+  - '@volar/language-service@2.4.32'
+  - '@volar/source-map@2.4.32'
+  - '@volar/typescript@2.4.32'
+  - '@vue/language-core@3.4.0'
+  - vue-tsc@3.4.0
