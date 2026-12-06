@@ -6,7 +6,7 @@ import { calendarSchema, legacyQuerySchema, validate } from '#validators/calenda
 import { z } from 'zod'
 
 const previewSchema = z.union([
-  z.object({ id: z.string().max(16) }),
+  z.object({ id: z.string().max(32) }),
   calendarSchema.pick({ url: true, timezone: true, rules: true, replacements: true }),
 ])
 

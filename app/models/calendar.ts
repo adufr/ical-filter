@@ -10,7 +10,7 @@ export default class Calendar extends CalendarSchema {
 
   @beforeCreate()
   static assignId(calendar: Calendar) {
-    calendar.id ??= randomBytes(6).toString('base64url')
+    calendar.id ??= randomBytes(16).toString('base64url')
   }
 
   /** Sets a fresh edit key and returns it: the only time the plain key exists. */

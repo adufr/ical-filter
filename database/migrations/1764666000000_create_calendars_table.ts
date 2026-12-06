@@ -5,7 +5,7 @@ export default class extends BaseSchema {
 
   async up() {
     this.schema.createTable(this.tableName, (table) => {
-      table.string('id', 16).primary()
+      table.string('id', 32).primary()
       table.string('name', 200).notNullable()
       table.text('source_url').notNullable()
       table.boolean('source_public').notNullable().defaultTo(false)
