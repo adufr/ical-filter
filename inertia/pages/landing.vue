@@ -139,9 +139,7 @@ const features = [
         aria-hidden="true"
         class="relative mx-auto w-full max-w-md motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 motion-safe:duration-1000 motion-safe:delay-300 motion-safe:fill-mode-both"
       >
-        <div
-          class="absolute -inset-px rounded-2xl bg-gradient-to-b from-violet-500/40 to-border"
-        />
+        <div class="absolute -inset-px rounded-2xl bg-gradient-to-b from-violet-500/40 to-border" />
         <div class="relative rounded-2xl bg-card/90 p-5 shadow-2xl backdrop-blur-xl">
           <div class="flex items-center justify-between border-b pb-4">
             <div class="flex items-center gap-2 font-mono text-xs text-muted-foreground">
