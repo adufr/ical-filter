@@ -1,5 +1,6 @@
 import type { ICalEventData } from 'ical-generator'
-import type { ParameterValue, VCalendar, VEvent } from 'node-ical'
+import { DateTime } from 'luxon'
+import type { DateWithTimeZone, ParameterValue, VCalendar, VEvent } from 'node-ical'
 
 type ExportTimezoneOptions = {
   fallbackTimezone?: string
@@ -112,6 +113,13 @@ export function getSourceCalendarTimezone(vcalendar?: VCalendar) {
 
 export function resolveEventTimezone(event: VEvent, options: ExportTimezoneOptions = {}) {
   return event.start.tz ?? event.end?.tz ?? options.sourceTimezone ?? options.fallbackTimezone
+}
+
+/** The real moment of an event date. node-ical reads dates without a timezone as server-local. */
+export function toInstant(date: DateWithTimeZone, timezone?: string) {
+  if (date.dateOnly) return toAllDayCalendarDate(date)
+  if (date.tz || !timezone || !hasValidIanaTimezone(timezone)) return date
+  return DateTime.fromJSDate(date).setZone(timezone, { keepLocalTime: true }).toJSDate()
 }
 
 export function mapVEventToICalEventData(
