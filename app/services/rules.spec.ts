@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { VEvent } from 'node-ical'
-import type { ReplaceRule, Rule } from '#calendar_types'
+import { type ReplaceRule, type Rule, ruleFields } from '#calendar_types'
 
-import { applyReplaceRules, applyRuleFilter, applyRulesFilters } from './rules.js'
+import {
+  RulesLimitError,
+  applyReplaceRules,
+  applyRuleFilter,
+  applyRulesFilters,
+  limitTime,
+} from './rules.js'
 
 const mockEvents: VEvent[] = [
   {
@@ -227,4 +233,26 @@ describe('applyReplaceRules', () => {
 
     expect(replaced[0]?.summary).toBe('Team Meeting')
   })
+})
+
+describe('limitTime', () => {
+  it('returns the result, and keeps errors as they are', () => {
+    expect(limitTime(() => [1, 2])).toEqual([1, 2])
+    expect(() =>
+      limitTime(() => {
+        throw new TypeError('mine')
+      })
+    ).toThrow(TypeError)
+  })
+
+  it('interrupts a regex that never finishes', () => {
+    const run = () => /^(a+)+$/.test(`${'a'.repeat(40)}!`)
+    expect(() => limitTime(run, 50)).toThrow(RulesLimitError)
+  })
+})
+
+it('stops replacements that keep multiplying the text', () => {
+  const grow = { f: ruleFields.summary, cs: true, from: 'a', to: 'a'.repeat(500) }
+  const event = { type: 'VEVENT', summary: 'a' } as VEvent
+  expect(() => applyReplaceRules([event], [grow, grow, grow])).toThrow(RulesLimitError)
 })

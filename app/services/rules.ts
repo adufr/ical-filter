@@ -1,5 +1,32 @@
+import vm from 'node:vm'
 import type { ParameterValue, VEvent } from 'node-ical'
 import { type ReplaceRule, type Rule, type RuleField, ruleFields, ruleTypes } from '#calendar_types'
+
+const TIME_LIMIT_MS = 500
+const MAX_REPLACED_LENGTH = 100_000
+
+export class RulesLimitError extends Error {
+  constructor() {
+    super('These rules take too long to run. Try simpler regular expressions.')
+  }
+}
+
+const timedCall = new vm.Script('run()')
+
+/**
+ * Runs `run` synchronously, but gives up after a while. Rules hold regexes from anonymous users, and
+ * some never finish. A vm timeout is the only way to interrupt a regex without moving to a worker.
+ */
+export function limitTime<T>(run: () => T, timeout = TIME_LIMIT_MS): T {
+  try {
+    return timedCall.runInNewContext({ run }, { timeout })
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ERR_SCRIPT_EXECUTION_TIMEOUT') {
+      throw new RulesLimitError()
+    }
+    throw error
+  }
+}
 
 export function toPlainText(value: ParameterValue | undefined): string | undefined {
   return typeof value === 'string' ? value : value?.val
@@ -187,6 +214,10 @@ export function applyReplaceRules(icsEvents: VEvent[], replacements: ReplaceRule
       if (currentValue === undefined) continue
 
       const nextValue = replaceText(currentValue, replacement)
+      // Chained replacements can multiply a text's length until memory runs out.
+      if (nextValue.length > Math.max(MAX_REPLACED_LENGTH, currentValue.length)) {
+        throw new RulesLimitError()
+      }
       if (nextValue !== currentValue) {
         setEventFieldValue(event, replacement.f, nextValue)
       }
