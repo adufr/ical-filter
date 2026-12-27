@@ -47,7 +47,7 @@ const safeLookup: LookupFunction = (hostname, options, callback) => {
     const list = addresses as { address: string; family: number }[]
     const blocked = list.find(({ address }) => isPrivateAddress(address))
     if (blocked || list.length === 0) {
-      return callback(new FetchIcsError(`Refusing to fetch private address ${hostname}`), '', 0)
+      return callback(new FetchIcsError('Refusing to fetch a private address'), '', 0)
     }
     if (options.all) return callback(null, list as never)
     callback(null, list[0].address, list[0].family)
@@ -104,8 +104,11 @@ function get(url: URL, redirectsLeft: number): Promise<string> {
       }
     )
     request.on('timeout', () => request.destroy(new FetchIcsError('Source calendar timed out')))
+    // Node's messages contain the host, and this one is shown to people who can't see the source.
     request.on('error', (error) =>
-      reject(error instanceof FetchIcsError ? error : new FetchIcsError(error.message))
+      reject(
+        error instanceof FetchIcsError ? error : new FetchIcsError('Could not reach the source')
+      )
     )
   })
 }
