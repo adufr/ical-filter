@@ -15,6 +15,7 @@ jobs:
     permissions:
       actions: write
       contents: write
+      statuses: write
     env:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ inputs.version }}
@@ -50,6 +51,11 @@ jobs:
               --commit "$(git rev-parse HEAD)" --json databaseId --jq '.[0].databaseId // empty')
           done
           gh run watch "$run_id" --exit-status
+
+          # GitHub ignores checks from manually started runs, so report this one as a status.
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$(git rev-parse HEAD)" \
+            -f state=success -f context=ci \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id"
 
       - name: Push the version bump and tag to main
         run: |
