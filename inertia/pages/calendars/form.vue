@@ -357,6 +357,7 @@ async function copyEditLink() {
                 }}</TooltipContent>
               </Tooltip>
               <Button
+                type="button"
                 variant="ghost"
                 size="icon"
                 aria-label="Remove rule"
@@ -365,7 +366,9 @@ async function copyEditLink() {
                 <X />
               </Button>
             </div>
-            <Button variant="secondary" size="sm" @click="addRule"><Plus /> Add a rule</Button>
+            <Button type="button" variant="secondary" size="sm" @click="addRule"
+              ><Plus /> Add a rule</Button
+            >
           </CardContent>
         </Card>
 
@@ -425,6 +428,7 @@ async function copyEditLink() {
                 </TooltipContent>
               </Tooltip>
               <Button
+                type="button"
                 variant="ghost"
                 size="icon"
                 aria-label="Remove replacement"
@@ -433,7 +437,7 @@ async function copyEditLink() {
                 <X />
               </Button>
             </div>
-            <Button variant="secondary" size="sm" @click="addReplacement">
+            <Button type="button" variant="secondary" size="sm" @click="addReplacement">
               <Plus /> Add a replacement
             </Button>
           </CardContent>
