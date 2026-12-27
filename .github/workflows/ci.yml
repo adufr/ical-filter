@@ -5,7 +5,8 @@ on:
   push:
     branches:
       - main
-      - develop
+  # Lets the release workflow check its version bump before pushing it to main.
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
