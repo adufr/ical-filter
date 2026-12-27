@@ -7,10 +7,11 @@ import { Card, CardHeader, CardTitle } from '~/components/ui/card'
 import { Label } from '~/components/ui/label'
 import { Skeleton } from '~/components/ui/skeleton'
 import { Switch } from '~/components/ui/switch'
-import { postJson } from '~/utils/calendars'
+import { postJson, sourceColor } from '~/utils/calendars'
 
 interface PreviewEvent {
   uid: string
+  source: number
   start: string
   end: string | null
   allDay: boolean
@@ -25,26 +26,33 @@ interface Preview {
 }
 
 // Either { id } for a saved calendar, or the draft config. null means "not ready yet".
-const props = defineProps<{ request: Record<string, unknown> | null }>()
+// `rows` holds the position, as the user sees it, of each source in the request.
+const props = defineProps<{ request: Record<string, unknown> | null; rows: number[] }>()
 
 const preview = ref<Preview | null>(null)
+// Rows of the preview on screen: `props.rows` moves on while the next one loads.
+const loadedRows = ref<number[]>([])
 const error = ref<string | null>(null)
 const loading = ref(false)
 const showDropped = ref(true)
 let controller: AbortController | null = null
 let timer: ReturnType<typeof setTimeout> | undefined
 
-async function load(body: Record<string, unknown>) {
+async function load(body: Record<string, unknown>, rows: number[]) {
   controller?.abort()
   controller = new AbortController()
   loading.value = true
   try {
     preview.value = await postJson<Preview>('/preview', body, controller.signal)
+    loadedRows.value = rows
     error.value = null
   } catch (err) {
     if ((err as Error).name === 'AbortError') return
     preview.value = null
-    error.value = (err as Error).message
+    error.value = (err as Error).message.replace(
+      /^Source (\d+)/,
+      (_, position) => `Source ${rows[Number(position) - 1] + 1}`
+    )
   } finally {
     loading.value = false
   }
@@ -59,8 +67,8 @@ watch(
       error.value = null
       return
     }
-    const body = props.request
-    timer = setTimeout(() => load(body), 500)
+    const { request, rows } = props
+    timer = setTimeout(() => load(request, rows), 500)
   },
   { immediate: true }
 )
@@ -138,13 +146,21 @@ const timeLabel = (event: PreviewEvent) =>
         <ul class="divide-y">
           <li
             v-for="event in events"
-            :key="event.uid + event.start"
+            :key="`${event.source}-${event.uid}-${event.start}`"
             class="flex items-baseline gap-3 px-4 py-2 text-sm"
             :class="event.kept ? '' : 'opacity-50'"
           >
             <span class="w-14 shrink-0 text-xs text-muted-foreground tabular-nums">{{
               timeLabel(event)
             }}</span>
+            <span
+              v-if="loadedRows.length > 1"
+              class="size-2 shrink-0 self-center rounded-full"
+              :class="sourceColor(loadedRows[event.source])"
+              role="img"
+              :aria-label="`Source ${loadedRows[event.source] + 1}`"
+              :title="`Source ${loadedRows[event.source] + 1}`"
+            />
             <span class="min-w-0 flex-1">
               <span class="block truncate" :class="event.kept ? 'font-medium' : 'line-through'">
                 {{ event.summary || '(no title)' }}

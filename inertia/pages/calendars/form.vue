@@ -17,7 +17,14 @@ import {
 } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 import { computed, ref, watch } from 'vue'
-import { type ReplaceRule, type Rule, ruleFields, ruleTypes } from '#calendar_types'
+import {
+  type CalendarSource,
+  MAX_SOURCES,
+  type ReplaceRule,
+  type Rule,
+  ruleFields,
+  ruleTypes,
+} from '#calendar_types'
 import CalendarPreview from '~/components/calendar_preview.vue'
 import SubscribeLinks from '~/components/subscribe_links.vue'
 import { Alert, AlertDescription, AlertTitle } from '~/components/ui/alert'
@@ -54,20 +61,19 @@ import { Switch } from '~/components/ui/switch'
 import { Toggle } from '~/components/ui/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '~/components/ui/tooltip'
 import { useOwnedCalendars } from '~/composables/use_owned_calendars'
-import { fieldOptions, typeOptions } from '~/utils/calendars'
+import { fieldOptions, sourceColor, typeOptions } from '~/utils/calendars'
 
 type PublicCalendar = {
   id: string
   updatedAt: string | null
   name: string
-  timezone: string | null
+  sources: { url: string | null; timezone: string | null }[]
   rules: Rule[]
   replacements: ReplaceRule[]
-  sourceUrl: string | null
 }
 
 const props = defineProps<{
-  calendar: (PublicCalendar & { sourceUrl: string; sourcePublic: boolean }) | null
+  calendar: (PublicCalendar & { sources: CalendarSource[]; sourcePublic: boolean }) | null
   editKey: string | null
   created: boolean
   duplicateOf: PublicCalendar | null
@@ -78,8 +84,10 @@ const source = props.calendar ?? props.duplicateOf
 
 const form = useForm({
   name: props.duplicateOf ? `${props.duplicateOf.name} (copy)` : (source?.name ?? ''),
-  url: source?.sourceUrl ?? '',
-  timezone: source?.timezone ?? '',
+  sources: (source?.sources ?? [{ url: '', timezone: '' }]).map(({ url, timezone }) => ({
+    url: url ?? '',
+    timezone: timezone ?? '',
+  })),
   sourcePublic: props.calendar?.sourcePublic ?? false,
   rules: (source?.rules ?? []).map((rule) => ({ ...rule })),
   replacements: (source?.replacements ?? []).map((replacement) => ({ ...replacement })),
@@ -97,16 +105,29 @@ const title = computed(() =>
 
 const timezones = Intl.supportedValuesOf('timeZone')
 
+// Rows still being filled in are left out, so remember which row each previewed source came from.
+const previewRows = computed(() =>
+  form.sources.flatMap(({ url }, index) =>
+    /^(https?|webcals?):\/\/.+\..+/i.test(url.trim()) ? [index] : []
+  )
+)
 const previewRequest = computed(() =>
-  /^(https?|webcals?):\/\/.+\..+/i.test(form.url.trim())
+  previewRows.value.length > 0
     ? {
-        url: form.url.trim(),
-        timezone: form.timezone,
+        sources: previewRows.value.map((row) => form.sources[row]),
         rules: form.rules,
         replacements: form.replacements,
       }
     : null
 )
+
+function addSource() {
+  form.sources.push({ url: '', timezone: '' })
+}
+function removeSource(index: number) {
+  form.sources.splice(index, 1)
+  form.clearErrors()
+}
 
 function addRule() {
   form.rules.push({ f: ruleFields.summary, t: ruleTypes.contains, cs: false, v: '' })
@@ -189,11 +210,12 @@ async function copyEditLink() {
       </Button>
     </div>
 
-    <div class="grid gap-8 lg:grid-cols-2">
+    <div class="grid grid-cols-1 gap-8 lg:grid-cols-2">
       <form class="space-y-6" @submit.prevent="submit">
         <Card>
           <CardHeader>
-            <CardTitle>Source</CardTitle>
+            <CardTitle>Sources</CardTitle>
+            <CardDescription>Add several calendars to merge them into one.</CardDescription>
           </CardHeader>
           <CardContent class="space-y-5">
             <div class="space-y-2">
@@ -208,81 +230,122 @@ async function copyEditLink() {
               <p v-if="form.errors.name" class="text-sm text-destructive">{{ form.errors.name }}</p>
             </div>
 
-            <Alert v-if="duplicateOf && !duplicateOf.sourceUrl">
+            <Alert v-if="duplicateOf && duplicateOf.sources.some(({ url }) => !url)">
               <Lock />
-              <AlertTitle>The source of this calendar is private</AlertTitle>
+              <AlertTitle>
+                {{ duplicateOf.sources.length > 1 ? 'Private sources' : 'Private source' }}
+              </AlertTitle>
               <AlertDescription>
-                The rules were copied. Paste the iCalendar URL you want to apply them to.
+                The rules were copied. Paste
+                {{ duplicateOf.sources.length > 1 ? 'the iCalendar URLs' : 'the iCalendar URL' }}
+                you want to apply them to.
               </AlertDescription>
             </Alert>
 
-            <div class="space-y-2">
-              <Label for="url">iCalendar URL <span class="text-destructive">*</span></Label>
-              <Input
-                id="url"
-                v-model="form.url"
-                type="url"
-                inputmode="url"
-                placeholder="https://… or webcal://…"
-                required
-                :aria-invalid="!!form.errors.url"
-              />
-              <p class="text-sm text-muted-foreground">
-                The .ics or webcal:// link of the calendar to filter.
-              </p>
-              <p v-if="form.errors.url" class="text-sm text-destructive">{{ form.errors.url }}</p>
-            </div>
+            <ul class="space-y-3">
+              <li
+                v-for="(item, index) in form.sources"
+                :key="index"
+                class="space-y-4 rounded-lg border p-4"
+              >
+                <div v-if="form.sources.length > 1" class="flex h-8 items-center gap-2">
+                  <span class="size-2.5 rounded-full" :class="sourceColor(index)" />
+                  <h3 class="text-sm font-medium">Source {{ index + 1 }}</h3>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    class="ml-auto"
+                    :aria-label="`Remove source ${index + 1}`"
+                    @click="removeSource(index)"
+                  >
+                    <X />
+                  </Button>
+                </div>
 
-            <div class="space-y-2">
-              <Label for="timezone">Fallback timezone</Label>
-              <div class="flex gap-2">
-                <Combobox v-model="form.timezone" class="flex-1">
-                  <ComboboxAnchor as-child>
-                    <ComboboxTrigger as-child>
-                      <Button
-                        id="timezone"
-                        variant="outline"
-                        class="w-full justify-between font-normal"
-                        :class="form.timezone ? '' : 'text-muted-foreground'"
-                      >
-                        {{ form.timezone || 'Automatic' }}
-                        <ChevronsUpDown class="opacity-50" />
-                      </Button>
-                    </ComboboxTrigger>
-                  </ComboboxAnchor>
-                  <ComboboxList class="w-(--reka-popper-anchor-width)">
-                    <ComboboxInput placeholder="Search timezones…" />
-                    <ComboboxEmpty>No timezone found.</ComboboxEmpty>
-                    <div class="max-h-64 overflow-y-auto p-1">
-                      <ComboboxItem v-for="zone in timezones" :key="zone" :value="zone">
-                        {{ zone }}
-                        <ComboboxItemIndicator class="ml-auto"><Check /></ComboboxItemIndicator>
-                      </ComboboxItem>
-                    </div>
-                  </ComboboxList>
-                </Combobox>
-                <Button
-                  v-if="form.timezone"
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Clear timezone"
-                  @click="form.timezone = ''"
-                >
-                  <X />
-                </Button>
-              </div>
-              <p class="text-sm text-muted-foreground">
-                Only used for events whose source gives no timezone.
-              </p>
-              <p v-if="form.errors.timezone" class="text-sm text-destructive">
-                {{ form.errors.timezone }}
-              </p>
-            </div>
+                <div class="space-y-2">
+                  <Label :for="`url-${index}`">
+                    iCalendar URL <span class="text-destructive">*</span>
+                  </Label>
+                  <Input
+                    :id="`url-${index}`"
+                    v-model="item.url"
+                    type="url"
+                    inputmode="url"
+                    placeholder="https://… or webcal://…"
+                    required
+                    :aria-invalid="!!error(`sources.${index}.url`)"
+                  />
+                  <p v-if="error(`sources.${index}.url`)" class="text-sm text-destructive">
+                    {{ error(`sources.${index}.url`) }}
+                  </p>
+                </div>
+
+                <div class="space-y-2">
+                  <Label :for="`timezone-${index}`">Timezone</Label>
+                  <div class="flex gap-2">
+                    <Combobox v-model="item.timezone" class="min-w-0 flex-1">
+                      <ComboboxAnchor as-child>
+                        <ComboboxTrigger as-child>
+                          <Button
+                            :id="`timezone-${index}`"
+                            type="button"
+                            variant="outline"
+                            class="w-full justify-between font-normal"
+                            :class="item.timezone ? '' : 'text-muted-foreground'"
+                          >
+                            {{ item.timezone || 'Automatic' }}
+                            <ChevronsUpDown class="opacity-50" />
+                          </Button>
+                        </ComboboxTrigger>
+                      </ComboboxAnchor>
+                      <ComboboxList class="w-(--reka-popper-anchor-width)">
+                        <ComboboxInput placeholder="Search timezones…" />
+                        <ComboboxEmpty>No timezone found.</ComboboxEmpty>
+                        <div class="max-h-64 overflow-y-auto p-1">
+                          <ComboboxItem v-for="zone in timezones" :key="zone" :value="zone">
+                            {{ zone }}
+                            <ComboboxItemIndicator class="ml-auto"><Check /></ComboboxItemIndicator>
+                          </ComboboxItem>
+                        </div>
+                      </ComboboxList>
+                    </Combobox>
+                    <Button
+                      v-if="item.timezone"
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Clear timezone"
+                      @click="item.timezone = ''"
+                    >
+                      <X />
+                    </Button>
+                  </div>
+                  <p v-if="error(`sources.${index}.timezone`)" class="text-sm text-destructive">
+                    {{ error(`sources.${index}.timezone`) }}
+                  </p>
+                </div>
+              </li>
+            </ul>
+            <p v-if="error('sources')" class="text-sm text-destructive">{{ error('sources') }}</p>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              :disabled="form.sources.length >= MAX_SOURCES"
+              @click="addSource"
+            >
+              <Plus /> Add a calendar
+            </Button>
+            <p class="text-sm text-muted-foreground">
+              A timezone is only used for events whose source gives none. The others already line
+              up.
+            </p>
 
             <div class="flex items-start gap-3 rounded-lg border p-4">
               <Switch id="source-public" v-model="form.sourcePublic" class="mt-0.5" />
               <div class="space-y-1">
-                <Label for="source-public">Show the source URL to people I share with</Label>
+                <Label for="source-public">Show the source URLs to people I share with</Label>
                 <p class="text-sm text-muted-foreground">
                   Off by default: many calendar links contain a private token. When off, others can
                   still subscribe and copy your rules.
@@ -455,7 +518,7 @@ async function copyEditLink() {
       </form>
 
       <aside class="space-y-6 lg:sticky lg:top-24 lg:self-start">
-        <CalendarPreview :request="previewRequest" />
+        <CalendarPreview :request="previewRequest" :rows="previewRows" />
         <Card v-if="calendar">
           <CardHeader>
             <CardTitle>Subscribe</CardTitle>
@@ -474,7 +537,7 @@ async function copyEditLink() {
         <DialogTitle>Calendar saved</DialogTitle>
         <DialogDescription>
           Anyone with the link can subscribe to the filtered feed or copy your rules. Your source
-          URL stays private unless you choose otherwise.
+          URLs stay private unless you choose otherwise.
         </DialogDescription>
       </DialogHeader>
       <SubscribeLinks :id="calendar.id" :name="calendar.name" />
