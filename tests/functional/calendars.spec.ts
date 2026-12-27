@@ -265,6 +265,27 @@ test.group('Calendars', (group) => {
     chained.assertStatus(200)
   })
 
+  test('a regex that never finishes is stopped, everywhere it can run', async ({
+    client,
+    assert,
+  }) => {
+    source.fetch = async () => FIXTURE.replace('Dentist', `${'a'.repeat(40)}!`)
+    const rule = { f: 's', t: 'r', cs: true, v: '^(a+)+$' }
+    const { calendar } = await createCalendar({ rules: [rule] as Calendar['rules'] })
+    const query = new URLSearchParams({ name: 'x', url: SOURCE_URL, rules: JSON.stringify(rule) })
+
+    const feed = await client.get(`/c/${calendar.id}.ics`)
+    const legacy = await client.get(`/api/ical?${query}`)
+    const preview = await client.post('/preview').json({ id: calendar.id })
+
+    feed.assertStatus(502)
+    legacy.assertStatus(502)
+    preview.assertStatus(422)
+    for (const text of [feed.text(), legacy.text(), preview.body().error]) {
+      assert.include(text, 'take too long')
+    }
+  }).timeout(10_000)
+
   test('legacy v1 feed URLs keep working', async ({ client, assert }) => {
     const params = new URLSearchParams({ name: 'Legacy', url: SOURCE_URL })
     params.append('rules', JSON.stringify(payload.rules[0]))

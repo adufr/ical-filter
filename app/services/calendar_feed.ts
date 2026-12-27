@@ -8,7 +8,7 @@ import {
   resolveEventTimezone,
   toInstant,
 } from '#services/ical'
-import { applyReplaceRules, applyRulesFilters, toPlainText } from '#services/rules'
+import { applyReplaceRules, applyRulesFilters, limitTime, toPlainText } from '#services/rules'
 
 type FeedConfig = Omit<CalendarConfig, 'name'>
 
@@ -71,12 +71,16 @@ async function loadSources(sources: CalendarSource[]) {
 }
 
 export async function renderFeed(config: CalendarConfig) {
+  const sources = await loadSources(config.sources)
+  const kept = limitTime(() =>
+    sources.map(({ events, timezones }) => ({
+      events: applyReplaceRules(applyRulesFilters(events, config.rules), config.replacements),
+      timezones,
+    }))
+  )
   const calendar = new ICalCalendar({ name: config.name })
-  for (const { events, timezones } of await loadSources(config.sources)) {
-    const kept = applyRulesFilters(events, config.rules)
-    for (const event of applyReplaceRules(kept, config.replacements)) {
-      calendar.createEvent(mapVEventToICalEventData(event, timezones))
-    }
+  for (const { events, timezones } of kept) {
+    for (const event of events) calendar.createEvent(mapVEventToICalEventData(event, timezones))
   }
   return calendar.toString()
 }
@@ -98,24 +102,26 @@ const PREVIEW_LIMIT = 150
 /** Upcoming events (kept and dropped) so the page can show what the rules do. */
 export async function previewFeed(config: FeedConfig) {
   const sources = await loadSources(config.sources)
-  const all = sources.flatMap((loaded, index) => {
-    const kept = applyRulesFilters(loaded.events, config.rules)
-    const replaced = applyReplaceRules(kept, config.replacements)
-    // applyReplaceRules maps 1:1 in order, so pair source events with their rewritten copy.
-    const keptBySource = new Map(kept.map((event, position) => [event, replaced[position]]))
+  const all = limitTime(() =>
+    sources.flatMap((loaded, index) => {
+      const kept = applyRulesFilters(loaded.events, config.rules)
+      const replaced = applyReplaceRules(kept, config.replacements)
+      // applyReplaceRules maps 1:1 in order, so pair source events with their rewritten copy.
+      const keptBySource = new Map(kept.map((event, position) => [event, replaced[position]]))
 
-    return loaded.events.map((event) => {
-      const timezone = resolveEventTimezone(event, loaded.timezones)
-      return {
-        event,
-        shown: keptBySource.get(event) ?? event,
-        source: index,
-        start: toInstant(event.start, timezone),
-        end: event.end ? toInstant(event.end, timezone) : null,
-        kept: keptBySource.has(event),
-      }
+      return loaded.events.map((event) => {
+        const timezone = resolveEventTimezone(event, loaded.timezones)
+        return {
+          event,
+          shown: keptBySource.get(event) ?? event,
+          source: index,
+          start: toInstant(event.start, timezone),
+          end: event.end ? toInstant(event.end, timezone) : null,
+          kept: keptBySource.has(event),
+        }
+      })
     })
-  })
+  )
   const since = Date.now() - 24 * 60 * 60 * 1000
 
   const upcoming = all

@@ -2,6 +2,7 @@ import type { HttpContext } from '@adonisjs/core/http'
 import Calendar from '#models/calendar'
 import { previewFeed, renderFeed } from '#services/calendar_feed'
 import { FetchIcsError, USER_AGENT } from '#services/fetch_ics'
+import { RulesLimitError } from '#services/rules'
 import { calendarSchema, legacyQuerySchema, validate } from '#validators/calendar'
 import { z } from 'zod'
 
@@ -9,6 +10,10 @@ const previewSchema = z.union([
   z.object({ id: z.string().max(32) }),
   calendarSchema.pick({ sources: true, rules: true, replacements: true }),
 ])
+
+/** Our own errors are written for users; anything else may hold details they shouldn't see. */
+const messageFor = (error: unknown, fallback: string) =>
+  error instanceof FetchIcsError || error instanceof RulesLimitError ? error.message : fallback
 
 function sendIcs(response: HttpContext['response'], ics: string) {
   response.header('content-type', 'text/calendar; charset=utf-8')
@@ -121,7 +126,7 @@ export default class CalendarsController {
     try {
       return sendIcs(response, await renderFeed(calendar.config))
     } catch (error) {
-      return response.badGateway(error instanceof FetchIcsError ? error.message : 'Invalid source')
+      return response.badGateway(messageFor(error, 'Invalid source'))
     }
   }
 
@@ -134,7 +139,7 @@ export default class CalendarsController {
     try {
       return sendIcs(response, await renderFeed({ ...config, sources }))
     } catch (error) {
-      return response.badGateway(error instanceof FetchIcsError ? error.message : 'Invalid source')
+      return response.badGateway(messageFor(error, 'Invalid source'))
     }
   }
 
@@ -154,9 +159,9 @@ export default class CalendarsController {
     try {
       return await previewFeed(config)
     } catch (error) {
-      const message =
-        error instanceof FetchIcsError ? error.message : 'Could not read this calendar'
-      return response.unprocessableEntity({ error: message })
+      return response.unprocessableEntity({
+        error: messageFor(error, 'Could not read this calendar'),
+      })
     }
   }
 }
