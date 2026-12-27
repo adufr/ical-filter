@@ -13,6 +13,7 @@ import { useOwnedCalendars } from '~/composables/use_owned_calendars'
 interface Summary {
   id: string
   name: string
+  sources: unknown[]
   rules: Rule[]
   updatedAt: string | null
 }
@@ -105,7 +106,7 @@ const updatedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }
       </span>
       <h2 class="font-medium">No calendars yet</h2>
       <p class="mt-1 mb-6 text-sm text-muted-foreground">
-        Create a filtered calendar from any iCalendar link.
+        Filter or merge calendars from any iCalendar link.
       </p>
       <Button as-child>
         <Link href="/calendars/new"><Plus /> Create a calendar</Link>
@@ -122,6 +123,9 @@ const updatedFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' }
               {{ calendar.name }}
             </h2>
             <p class="text-xs text-muted-foreground">
+              <template v-if="calendar.sources.length > 1">
+                {{ calendar.sources.length }} sources ·
+              </template>
               {{ calendar.rules.length }} rule{{ calendar.rules.length === 1 ? '' : 's' }}
               <template v-if="calendar.updatedAt">
                 · updated {{ updatedFormat.format(new Date(calendar.updatedAt)) }}

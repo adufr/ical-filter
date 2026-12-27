@@ -9,16 +9,15 @@ import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '~/components/ui/card'
 import { useOwnedCalendars } from '~/composables/use_owned_calendars'
-import { describeReplacement, describeRule } from '~/utils/calendars'
+import { describeReplacement, describeRule, sourceColor } from '~/utils/calendars'
 
 const props = defineProps<{
   calendar: {
     id: string
     name: string
-    timezone: string | null
+    sources: { url: string | null; timezone: string | null }[]
     rules: Rule[]
     replacements: ReplaceRule[]
-    sourceUrl: string | null
     updatedAt: string | null
   }
 }>()
@@ -53,13 +52,14 @@ const updated = props.calendar.updatedAt
       </div>
     </div>
 
-    <div class="grid gap-8 lg:grid-cols-2">
+    <div class="grid grid-cols-1 gap-8 lg:grid-cols-2">
       <div class="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle>Subscribe</CardTitle>
             <CardDescription
-              >Your calendar app will keep it in sync with the source.</CardDescription
+              >Your calendar app will keep it in sync with
+              {{ calendar.sources.length > 1 ? 'every source' : 'the source' }}.</CardDescription
             >
           </CardHeader>
           <CardContent>
@@ -69,20 +69,43 @@ const updated = props.calendar.updatedAt
 
         <Card>
           <CardHeader>
-            <CardTitle>How it's filtered</CardTitle>
+            <CardTitle>How it's made</CardTitle>
           </CardHeader>
           <CardContent>
             <dl class="space-y-4 text-sm">
               <div>
-                <dt class="mb-1 font-medium">Source</dt>
-                <dd
-                  v-if="calendar.sourceUrl"
-                  class="font-mono text-xs break-all text-muted-foreground"
-                >
-                  {{ calendar.sourceUrl }}
-                </dd>
-                <dd v-else class="flex items-center gap-1 text-muted-foreground">
-                  <Lock class="size-4" /> Kept private by the owner
+                <dt class="mb-1 font-medium">
+                  {{
+                    calendar.sources.length > 1
+                      ? `Merges ${calendar.sources.length} calendars`
+                      : 'Source'
+                  }}
+                </dt>
+                <dd>
+                  <ul class="space-y-2">
+                    <li
+                      v-for="(source, index) in calendar.sources"
+                      :key="index"
+                      class="flex gap-2 text-muted-foreground"
+                    >
+                      <span
+                        v-if="calendar.sources.length > 1"
+                        class="mt-1.5 size-2 shrink-0 rounded-full"
+                        :class="sourceColor(index)"
+                      />
+                      <div class="min-w-0">
+                        <p v-if="source.url" class="font-mono text-xs leading-5 break-all">
+                          {{ source.url }}
+                        </p>
+                        <p v-else class="flex items-center gap-1">
+                          <Lock class="size-4" /> Kept private by the owner
+                        </p>
+                        <p v-if="source.timezone" class="text-xs">
+                          {{ source.timezone }} when an event has no timezone
+                        </p>
+                      </div>
+                    </li>
+                  </ul>
                 </dd>
               </div>
               <div>
@@ -115,17 +138,16 @@ const updated = props.calendar.updatedAt
                   </ul>
                 </dd>
               </div>
-              <div v-if="calendar.timezone">
-                <dt class="mb-1 font-medium">Fallback timezone</dt>
-                <dd class="text-muted-foreground">{{ calendar.timezone }}</dd>
-              </div>
             </dl>
           </CardContent>
         </Card>
       </div>
 
       <aside class="lg:sticky lg:top-24 lg:self-start">
-        <CalendarPreview :request="{ id: calendar.id }" />
+        <CalendarPreview
+          :request="{ id: calendar.id }"
+          :rows="calendar.sources.map((_, index) => index)"
+        />
       </aside>
     </div>
 
