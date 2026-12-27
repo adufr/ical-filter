@@ -1,8 +1,13 @@
 import { ICalCalendar } from 'ical-generator'
 import ical, { type VEvent } from 'node-ical'
-import type { CalendarConfig } from '#calendar_types'
-import { fetchIcs } from '#services/fetch_ics'
-import { getSourceCalendarTimezone, mapVEventToICalEventData } from '#services/ical'
+import type { CalendarConfig, CalendarSource } from '#calendar_types'
+import { FetchIcsError, fetchIcs } from '#services/fetch_ics'
+import {
+  getSourceCalendarTimezone,
+  mapVEventToICalEventData,
+  resolveEventTimezone,
+  toInstant,
+} from '#services/ical'
 import { applyReplaceRules, applyRulesFilters, toPlainText } from '#services/rules'
 
 type FeedConfig = Omit<CalendarConfig, 'name'>
@@ -10,29 +15,76 @@ type FeedConfig = Omit<CalendarConfig, 'name'>
 /** Indirection so functional tests can serve fixtures without opening the SSRF guard. */
 export const source = { fetch: fetchIcs }
 
-async function loadSource(url: string) {
-  const ics = await ical.async.parseICS(await source.fetch(url))
-  const events = Object.values(ics).filter((item): item is VEvent => item?.type === 'VEVENT')
-  return { events, sourceTimezone: getSourceCalendarTimezone(ics.vcalendar) }
+type LoadedSource = {
+  events: VEvent[]
+  timezones: { fallbackTimezone?: string; sourceTimezone?: string }
 }
 
-function transform(events: VEvent[], config: FeedConfig) {
-  return applyReplaceRules(applyRulesFilters(events, config.rules), config.replacements)
+async function loadSource({ url, timezone }: CalendarSource): Promise<LoadedSource> {
+  const ics = await ical.async.parseICS(await source.fetch(url))
+  return {
+    events: Object.values(ics).filter((item): item is VEvent => item?.type === 'VEVENT'),
+    timezones: {
+      fallbackTimezone: timezone ?? undefined,
+      sourceTimezone: getSourceCalendarTimezone(ics.vcalendar),
+    },
+  }
+}
+
+const startOf = (event: VEvent, { timezones }: LoadedSource) =>
+  toInstant(event.start, resolveEventTimezone(event, timezones))
+
+/**
+ * An event already in an earlier source (same UID and start) is dropped. The same UID at another
+ * time is an unrelated event from a feed with weak ids, so it gets its own UID.
+ */
+export function dedupeSources(sources: LoadedSource[]) {
+  const seen = new Map<string, Set<number>>()
+  return sources.map((loaded, index) => {
+    const own: [string, number][] = []
+    const events = loaded.events.flatMap((event) => {
+      if (!event.uid) return [event]
+      const start = startOf(event, loaded).getTime()
+      own.push([event.uid, start])
+      const earlier = seen.get(event.uid)
+      if (!earlier) return [event]
+      if (earlier.has(start)) return []
+      return [{ ...event, uid: `${event.uid}-source-${index + 1}` }]
+    })
+    for (const [uid, start] of own) seen.set(uid, (seen.get(uid) ?? new Set()).add(start))
+    return { ...loaded, events }
+  })
+}
+
+/** One failing source fails the feed: calendar apps then keep their last copy, not a partial one. */
+async function loadSources(sources: CalendarSource[]) {
+  if (sources.length === 1) return [await loadSource(sources[0])]
+  const loaded = await Promise.all(
+    sources.map((config, index) =>
+      loadSource(config).catch((error) => {
+        const reason = error instanceof FetchIcsError ? error.message : 'Could not read it'
+        throw new FetchIcsError(`Source ${index + 1}: ${reason}`)
+      })
+    )
+  )
+  return dedupeSources(loaded)
 }
 
 export async function renderFeed(config: CalendarConfig) {
-  const { events, sourceTimezone } = await loadSource(config.url)
   const calendar = new ICalCalendar({ name: config.name })
-  for (const event of transform(events, config)) {
-    calendar.createEvent(
-      mapVEventToICalEventData(event, { fallbackTimezone: config.timezone, sourceTimezone })
-    )
+  for (const { events, timezones } of await loadSources(config.sources)) {
+    const kept = applyRulesFilters(events, config.rules)
+    for (const event of applyReplaceRules(kept, config.replacements)) {
+      calendar.createEvent(mapVEventToICalEventData(event, timezones))
+    }
   }
   return calendar.toString()
 }
 
 export interface PreviewEvent {
   uid: string
+  /** Index in the calendar's sources. */
+  source: number
   start: string
   end: string | null
   allDay: boolean
@@ -45,29 +97,41 @@ const PREVIEW_LIMIT = 150
 
 /** Upcoming events (kept and dropped) so the page can show what the rules do. */
 export async function previewFeed(config: FeedConfig) {
-  const { events } = await loadSource(config.url)
-  const kept = applyRulesFilters(events, config.rules)
-  const replaced = applyReplaceRules(kept, config.replacements)
-  // applyReplaceRules maps 1:1 in order, so pair source events with their rewritten copy.
-  const keptBySource = new Map(kept.map((event, index) => [event, replaced[index]]))
-  const since = Date.now() - 24 * 60 * 60 * 1000
+  const sources = await loadSources(config.sources)
+  const all = sources.flatMap((loaded, index) => {
+    const kept = applyRulesFilters(loaded.events, config.rules)
+    const replaced = applyReplaceRules(kept, config.replacements)
+    // applyReplaceRules maps 1:1 in order, so pair source events with their rewritten copy.
+    const keptBySource = new Map(kept.map((event, position) => [event, replaced[position]]))
 
-  const upcoming = events
-    .filter((event) => (event.end ?? event.start).getTime() >= since)
-    .sort((a, b) => a.start.getTime() - b.start.getTime())
-    .slice(0, PREVIEW_LIMIT)
-    .map((event): PreviewEvent => {
-      const shown = keptBySource.get(event) ?? event
+    return loaded.events.map((event) => {
+      const timezone = resolveEventTimezone(event, loaded.timezones)
       return {
-        uid: event.uid,
-        start: event.start.toISOString(),
-        end: event.end?.toISOString() ?? null,
-        allDay: Boolean(event.start.dateOnly),
-        summary: toPlainText(shown.summary) ?? '',
-        location: toPlainText(shown.location) ?? null,
+        event,
+        shown: keptBySource.get(event) ?? event,
+        source: index,
+        start: toInstant(event.start, timezone),
+        end: event.end ? toInstant(event.end, timezone) : null,
         kept: keptBySource.has(event),
       }
     })
+  })
+  const since = Date.now() - 24 * 60 * 60 * 1000
 
-  return { total: events.length, kept: kept.length, events: upcoming }
+  const upcoming = all
+    .filter(({ start, end }) => (end ?? start).getTime() >= since)
+    .sort((a, b) => a.start.getTime() - b.start.getTime())
+    .slice(0, PREVIEW_LIMIT)
+    .map(({ event, shown, source: index, start, end, kept }): PreviewEvent => ({
+      uid: event.uid,
+      source: index,
+      start: start.toISOString(),
+      end: end?.toISOString() ?? null,
+      allDay: Boolean(event.start.dateOnly),
+      summary: toPlainText(shown.summary) ?? '',
+      location: toPlainText(shown.location) ?? null,
+      kept,
+    }))
+
+  return { total: all.length, kept: all.filter(({ kept }) => kept).length, events: upcoming }
 }

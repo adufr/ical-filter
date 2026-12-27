@@ -28,27 +28,28 @@ export default class Calendar extends CalendarSchema {
   get config(): CalendarConfig {
     return {
       name: this.name,
-      url: this.sourceUrl,
-      timezone: this.timezone ?? undefined,
+      sources: this.sources,
       rules: this.rules,
       replacements: this.replacements,
     }
   }
 
-  /** What anyone holding the id may see. The source URL often embeds a private token. */
+  /** What anyone holding the id may see. Source URLs often embed a private token. */
   toPublic() {
     return {
       id: this.id,
       name: this.name,
-      timezone: this.timezone,
       rules: this.rules,
       replacements: this.replacements,
-      sourceUrl: this.sourcePublic ? this.sourceUrl : null,
+      sources: this.sources.map(({ url, timezone }) => ({
+        url: this.sourcePublic ? url : null,
+        timezone,
+      })),
       updatedAt: (this.updatedAt ?? this.createdAt).toISO(),
     }
   }
 
   toOwner() {
-    return { ...this.toPublic(), sourceUrl: this.sourceUrl, sourcePublic: this.sourcePublic }
+    return { ...this.toPublic(), sources: this.sources, sourcePublic: this.sourcePublic }
   }
 }

@@ -15,6 +15,21 @@ export const typeOptions = [
   { label: 'matches regex', value: ruleTypes.regex },
 ]
 
+// Written out in full so Tailwind finds the classes. One per source (MAX_SOURCES).
+const sourceColors = [
+  'bg-violet-500',
+  'bg-amber-500',
+  'bg-sky-500',
+  'bg-emerald-500',
+  'bg-rose-500',
+  'bg-indigo-500',
+  'bg-lime-500',
+  'bg-fuchsia-500',
+  'bg-teal-500',
+  'bg-orange-500',
+]
+export const sourceColor = (index: number) => sourceColors[index % sourceColors.length]
+
 const label = (options: { label: string; value: string }[], value: string) =>
   options.find((option) => option.value === value)?.label ?? value
 

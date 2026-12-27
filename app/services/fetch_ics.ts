@@ -7,6 +7,8 @@ const MAX_BYTES = 10 * 1024 * 1024
 const TIMEOUT_MS = 10_000
 const MAX_REDIRECTS = 3
 
+export const USER_AGENT = 'iCalFilter (+https://ical-filter.arthurdufour.dev)'
+
 export class FetchIcsError extends Error {}
 
 // Source URLs come from anonymous users: never let them reach our own network.
@@ -47,7 +49,7 @@ const safeLookup: LookupFunction = (hostname, options, callback) => {
     const list = addresses as { address: string; family: number }[]
     const blocked = list.find(({ address }) => isPrivateAddress(address))
     if (blocked || list.length === 0) {
-      return callback(new FetchIcsError(`Refusing to fetch private address ${hostname}`), '', 0)
+      return callback(new FetchIcsError('Refusing to fetch a private address'), '', 0)
     }
     if (options.all) return callback(null, list as never)
     callback(null, list[0].address, list[0].family)
@@ -73,7 +75,7 @@ function get(url: URL, redirectsLeft: number): Promise<string> {
         lookup: safeLookup,
         timeout: TIMEOUT_MS,
         headers: {
-          'user-agent': 'iCalFilter (+https://ical-filter.arthurdufour.dev)',
+          'user-agent': USER_AGENT,
           'accept': 'text/calendar, */*',
         },
       },
@@ -83,6 +85,10 @@ function get(url: URL, redirectsLeft: number): Promise<string> {
           response.resume()
           if (redirectsLeft === 0) return reject(new FetchIcsError('Too many redirects'))
           return resolve(get(new URL(response.headers.location, url), redirectsLeft - 1))
+        }
+        if (status === 508) {
+          response.resume()
+          return reject(new FetchIcsError('A merged calendar cannot be a source of another one'))
         }
         if (status < 200 || status >= 300) {
           response.resume()
@@ -104,8 +110,11 @@ function get(url: URL, redirectsLeft: number): Promise<string> {
       }
     )
     request.on('timeout', () => request.destroy(new FetchIcsError('Source calendar timed out')))
+    // Node's messages contain the host, and this one is shown to people who can't see the source.
     request.on('error', (error) =>
-      reject(error instanceof FetchIcsError ? error : new FetchIcsError(error.message))
+      reject(
+        error instanceof FetchIcsError ? error : new FetchIcsError('Could not reach the source')
+      )
     )
   })
 }

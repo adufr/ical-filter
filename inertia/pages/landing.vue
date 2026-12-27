@@ -7,6 +7,7 @@ import {
   Link2,
   ListFilter,
   Lock,
+  Merge,
   Plus,
   Replace,
   Share2,
@@ -18,7 +19,7 @@ import { Button } from '~/components/ui/button'
 const steps = [
   {
     icon: Link2,
-    title: 'Paste a calendar link',
+    title: 'Paste one or more links',
     description: 'Any iCalendar (.ics or webcal://) feed: Google, Outlook, school, sports club…',
   },
   {
@@ -33,16 +34,23 @@ const steps = [
   },
 ]
 
-// Demo feed for the hero card: rows with kept=false fade out on a loop.
+// Demo for the hero card: two feeds in one list, rows with kept=false fade out on a loop.
+const demoSources = { club: 'Club', league: 'League' }
+const demoColors = { club: 'bg-violet-500', league: 'bg-amber-500' }
 const demoEvents = [
-  { time: '09:00', title: 'U12 Training', kept: true },
-  { time: '10:30', title: 'Parents meeting', kept: false },
-  { time: '14:00', title: 'U12 Match vs. Lyon', kept: true },
-  { time: '16:00', title: 'U15 Training', kept: false },
-  { time: '18:30', title: 'U12 Tournament', kept: true },
-]
+  { time: '09:00', title: 'U12 Training', source: 'club', kept: true },
+  { time: '10:30', title: 'Parents meeting', source: 'club', kept: false },
+  { time: '14:00', title: 'U12 Match vs. Lyon', source: 'league', kept: true },
+  { time: '16:00', title: 'U15 Match vs. Nice', source: 'league', kept: false },
+  { time: '18:30', title: 'U12 Team dinner', source: 'club', kept: true },
+] as const
 
 const features = [
+  {
+    icon: Merge,
+    title: 'Merge calendars',
+    description: 'Combine up to 10 feeds into one, with a timezone for each and no duplicates.',
+  },
   {
     icon: ListFilter,
     title: 'Powerful filtering',
@@ -78,7 +86,7 @@ const features = [
 </script>
 
 <template>
-  <Head title="Filter any iCalendar feed" />
+  <Head title="Filter and merge iCalendar feeds" />
 
   <div class="relative isolate overflow-hidden">
     <!-- Grid + glow backdrop, faded at the edges so it never competes with the content. -->
@@ -109,7 +117,7 @@ const features = [
         <h1
           class="mt-6 text-4xl font-semibold tracking-tight text-balance sm:text-6xl motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 motion-safe:duration-700 motion-safe:delay-100 motion-safe:fill-mode-both"
         >
-          Filter events from
+          Filter and merge
           <span
             class="bg-gradient-to-r from-violet-600 via-purple-400 to-violet-600 bg-[length:200%_auto] bg-clip-text text-transparent motion-safe:animate-[landing-shine_6s_linear_infinite]"
           >
@@ -119,8 +127,8 @@ const features = [
         <p
           class="mx-auto mt-6 max-w-xl text-lg text-balance text-muted-foreground lg:mx-0 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 motion-safe:duration-700 motion-safe:delay-200 motion-safe:fill-mode-both"
         >
-          Keep only the events you care about, rename them, and share the result as a calendar
-          anyone can subscribe to.
+          Bring several calendars together, keep only the events you care about, and share the
+          result as one calendar anyone can subscribe to.
         </p>
         <div
           class="mt-10 flex flex-wrap justify-center gap-3 lg:justify-start motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 motion-safe:duration-700 motion-safe:delay-300 motion-safe:fill-mode-both"
@@ -134,13 +142,23 @@ const features = [
         </div>
       </div>
 
-      <!-- Hero visual: a feed being filtered live. Decorative, so hidden from screen readers. -->
+      <!-- Hero visual: two feeds being merged and filtered live. Decorative, so hidden from screen readers. -->
       <div
         aria-hidden="true"
         class="relative mx-auto w-full max-w-md motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95 motion-safe:duration-1000 motion-safe:delay-300 motion-safe:fill-mode-both"
       >
         <div class="absolute -inset-px rounded-2xl bg-gradient-to-b from-violet-500/40 to-border" />
         <div class="relative rounded-2xl bg-card/90 p-5 shadow-2xl backdrop-blur-xl">
+          <div class="mb-3 flex items-center gap-2 text-xs font-medium">
+            <template v-for="(name, key, index) in demoSources" :key="key">
+              <Plus v-if="index > 0" class="size-3 text-muted-foreground" />
+              <span class="flex items-center gap-2 rounded-full border px-2.5 py-1">
+                <span class="size-1.5 rounded-full" :class="demoColors[key]" /> {{ name }}
+              </span>
+            </template>
+            <ArrowRight class="size-3 text-muted-foreground" />
+            <span class="rounded-full bg-muted px-2.5 py-1">One calendar</span>
+          </div>
           <div class="flex items-center justify-between border-b pb-4">
             <div class="flex items-center gap-2 font-mono text-xs text-muted-foreground">
               <Filter class="size-3.5 text-violet-500" />
@@ -157,10 +175,7 @@ const features = [
               :style="{ animationDelay: `${index * 120}ms` }"
             >
               <span class="font-mono text-xs text-muted-foreground">{{ event.time }}</span>
-              <span
-                class="size-1.5 rounded-full"
-                :class="event.kept ? 'bg-violet-500' : 'bg-muted-foreground/40'"
-              />
+              <span class="size-1.5 rounded-full" :class="demoColors[event.source]" />
               <span class="landing-title">{{ event.title }}</span>
             </li>
           </ul>

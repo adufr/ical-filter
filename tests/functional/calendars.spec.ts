@@ -2,7 +2,7 @@ import { test } from '@japa/runner'
 import testUtils from '@adonisjs/core/services/test_utils'
 import Calendar from '#models/calendar'
 import { source } from '#services/calendar_feed'
-import { fetchIcs } from '#services/fetch_ics'
+import { FetchIcsError, USER_AGENT, fetchIcs } from '#services/fetch_ics'
 
 const SOURCE_URL = 'https://example.com/secret-token/basic.ics'
 const FIXTURE = `BEGIN:VCALENDAR
@@ -25,8 +25,7 @@ END:VCALENDAR`
 
 const payload = {
   name: 'Work only',
-  url: SOURCE_URL,
-  timezone: '',
+  sources: [{ url: SOURCE_URL, timezone: '' }],
   sourcePublic: false,
   rules: [
     { f: 's', t: 'c', cs: false, v: 'team' },
@@ -39,7 +38,7 @@ async function createCalendar(overrides: Partial<Calendar> = {}) {
   const calendar = new Calendar()
   calendar.merge({
     name: payload.name,
-    sourceUrl: SOURCE_URL,
+    sources: [{ url: SOURCE_URL, timezone: null }],
     sourcePublic: false,
     rules: payload.rules as Calendar['rules'],
     replacements: payload.replacements as Calendar['replacements'],
@@ -50,10 +49,29 @@ async function createCalendar(overrides: Partial<Calendar> = {}) {
   return { calendar, key }
 }
 
+const OTHER_URL = 'https://example.com/secret-token/other.ics'
+const OTHER_FIXTURE = `BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:other-1
+DTSTART:20990103T100000
+SUMMARY:New York call
+END:VEVENT
+END:VCALENDAR`
+
+const createMerged = () =>
+  createCalendar({
+    sources: [
+      { url: SOURCE_URL, timezone: null },
+      { url: OTHER_URL, timezone: 'America/New_York' },
+    ],
+    rules: [],
+    replacements: [],
+  })
+
 test.group('Calendars', (group) => {
   group.each.setup(() => testUtils.db().withGlobalTransaction())
   group.each.setup(() => {
-    source.fetch = async () => FIXTURE
+    source.fetch = async (url) => (url === OTHER_URL ? OTHER_FIXTURE : FIXTURE)
     return () => {
       source.fetch = fetchIcs
     }
@@ -73,7 +91,7 @@ test.group('Calendars', (group) => {
     assert.isNotNull(match)
 
     const calendar = await Calendar.findOrFail(match![1])
-    assert.equal(calendar.sourceUrl, SOURCE_URL)
+    assert.deepEqual(calendar.sources, [{ url: SOURCE_URL, timezone: null }])
     assert.deepEqual(calendar.rules, payload.rules as Calendar['rules'])
     assert.isTrue(calendar.canEditWith(match![2]))
     assert.notInclude(calendar.editKeyHash, match![2])
@@ -117,7 +135,7 @@ test.group('Calendars', (group) => {
     const response = await client.get(`/api/calendars?ids=${calendar.id},missing`)
     response.assertStatus(200)
     assert.lengthOf(response.body(), 1)
-    assert.isNull(response.body()[0].sourceUrl)
+    assert.deepEqual(response.body()[0].sources, [{ url: null, timezone: null }])
   })
 
   test('edit page requires the right key', async ({ client, assert }) => {
@@ -167,7 +185,7 @@ test.group('Calendars', (group) => {
 
   test('preview flags kept and dropped events', async ({ client, assert }) => {
     const response = await client.post('/preview').json({
-      url: SOURCE_URL,
+      sources: payload.sources,
       rules: payload.rules,
       replacements: payload.replacements,
     })
@@ -190,6 +208,60 @@ test.group('Calendars', (group) => {
     const response = await client.post('/preview').json({ id: calendar.id })
     response.assertStatus(200)
     assert.equal(response.body().kept, 1)
+  })
+
+  test('merged feed combines sources, each in its own timezone', async ({ client, assert }) => {
+    const { calendar } = await createMerged()
+    const response = await client.get(`/c/${calendar.id}.ics`)
+
+    response.assertStatus(200)
+    assert.include(response.text(), 'DTSTART;TZID=Etc/UTC:20990101T100000')
+    assert.include(response.text(), 'DTSTART;TZID=America/New_York:20990103T100000')
+
+    const preview = await client.post('/preview').json({ id: calendar.id })
+    assert.deepEqual(
+      preview
+        .body()
+        .events.map((event: { source: number; start: string }) => [event.source, event.start]),
+      [
+        [0, '2099-01-01T10:00:00.000Z'],
+        [0, '2099-01-02T10:00:00.000Z'],
+        [1, '2099-01-03T15:00:00.000Z'],
+      ]
+    )
+  })
+
+  test('one failing source fails the merged feed without revealing URLs', async ({
+    client,
+    assert,
+  }) => {
+    const { calendar } = await createMerged()
+    source.fetch = async (url) => {
+      if (url === OTHER_URL) throw new FetchIcsError('Source calendar answered HTTP 500')
+      return FIXTURE
+    }
+    const response = await client.get(`/c/${calendar.id}.ics`)
+    response.assertStatus(502)
+    assert.equal(response.text(), 'Source 2: Source calendar answered HTTP 500')
+  })
+
+  test('merged calendar hides every source URL but shows timezones', async ({ client, assert }) => {
+    const { calendar } = await createMerged()
+    const page = await client.get(`/c/${calendar.id}`).withInertia()
+    assert.notInclude(JSON.stringify(page.body()), 'secret-token')
+    assert.deepEqual(page.body().props.calendar.sources, [
+      { url: null, timezone: null },
+      { url: null, timezone: 'America/New_York' },
+    ])
+  })
+
+  test('a merged calendar cannot be a source, a single one can', async ({ client }) => {
+    const { calendar: merged } = await createMerged()
+    const { calendar: single } = await createCalendar()
+    const nested = await client.get(`/c/${merged.id}.ics`).header('user-agent', USER_AGENT)
+    nested.assertStatus(508)
+    const chained = await client.get(`/c/${single.id}.ics`).header('user-agent', USER_AGENT)
+    chained.assertStatus(200)
   })
 
   test('legacy v1 feed URLs keep working', async ({ client, assert }) => {

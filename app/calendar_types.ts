@@ -33,10 +33,17 @@ export type ReplaceRule = {
   to: string
 }
 
+export type CalendarSource = {
+  url: string
+  /** Only used for events whose source gives no timezone. */
+  timezone: string | null
+}
+
+export const MAX_SOURCES = 10
+
 export type CalendarConfig = {
   name: string
-  url: string
-  timezone?: string
+  sources: CalendarSource[]
   rules: Rule[]
   replacements: ReplaceRule[]
 }

@@ -38,8 +38,7 @@ export function useOwnedCalendars() {
       try {
         const { id, key } = await postJson<OwnedCalendar>('/calendars', {
           name: calendar.name,
-          url: calendar.url,
-          timezone: calendar.timezone ?? '',
+          sources: [{ url: calendar.url, timezone: calendar.timezone ?? '' }],
           rules: calendar.rules ?? [],
           replacements: calendar.replacements ?? [],
           sourcePublic: false,
