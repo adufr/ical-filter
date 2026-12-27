@@ -6,10 +6,10 @@
 
 import { BaseModel, column } from '@adonisjs/lucid/orm'
 import { DateTime } from 'luxon'
-import type { ReplaceRule, Rule } from '#calendar_types'
+import type { ReplaceRule, Rule, CalendarSource } from '#calendar_types'
 
 export class CalendarSchema extends BaseModel {
-  static $columns = ['createdAt', 'editKeyHash', 'id', 'name', 'replacements', 'rules', 'sourcePublic', 'sourceUrl', 'timezone', 'updatedAt'] as const
+  static $columns = ['createdAt', 'editKeyHash', 'id', 'name', 'replacements', 'rules', 'sourcePublic', 'sources', 'updatedAt'] as const
   $columns = CalendarSchema.$columns
   @column.dateTime({ autoCreate: true })
   declare createdAt: DateTime
@@ -25,10 +25,8 @@ export class CalendarSchema extends BaseModel {
   declare rules: Rule[]
   @column()
   declare sourcePublic: boolean
-  @column()
-  declare sourceUrl: string
-  @column()
-  declare timezone: string | null
+  @column({ prepare: (value) => JSON.stringify(value) })
+  declare sources: CalendarSource[]
   @column.dateTime({ autoCreate: true, autoUpdate: true })
   declare updatedAt: DateTime | null
 }

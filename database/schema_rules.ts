@@ -4,6 +4,11 @@ export default {
   tables: {
     calendars: {
       columns: {
+        sources: {
+          imports: [{ source: '#calendar_types', typeImports: ['CalendarSource'] }],
+          tsType: 'CalendarSource[]',
+          decorator: '@column({ prepare: (value) => JSON.stringify(value) })',
+        },
         rules: {
           imports: [{ source: '#calendar_types', typeImports: ['Rule'] }],
           tsType: 'Rule[]',

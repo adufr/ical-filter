@@ -1,6 +1,6 @@
 import { errors as vineErrors } from '@vinejs/vine'
 import { z } from 'zod'
-import { ruleFields, ruleTypes } from '#calendar_types'
+import { MAX_SOURCES, ruleFields, ruleTypes } from '#calendar_types'
 
 function isValidIanaTimezone(value: string) {
   try {
@@ -50,11 +50,15 @@ export const sourceUrlSchema = z
   .transform((value) => value.replace(/^webcals?:\/\//i, 'https://'))
   .pipe(z.url({ protocol: /^https?$/, error: 'Must be an http(s) or webcal URL' }))
 
-export const calendarSchema = z.object({
-  name: z.string().trim().min(1).max(200),
+export const sourceSchema = z.object({
   url: sourceUrlSchema,
   // Adonis' bodyparser turns empty strings into null.
-  timezone: timezoneSchema.nullish().transform((value) => value ?? undefined),
+  timezone: timezoneSchema.nullish().transform((value) => value ?? null),
+})
+
+export const calendarSchema = z.object({
+  name: z.string().trim().min(1).max(200),
+  sources: z.array(sourceSchema).min(1).max(MAX_SOURCES),
   sourcePublic: z.boolean().default(false),
   rules: z.array(ruleSchema).max(50).default([]),
   replacements: z.array(replaceRuleSchema).max(50).default([]),
