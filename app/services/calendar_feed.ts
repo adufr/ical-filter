@@ -31,6 +31,32 @@ async function loadSource({ url, timezone }: CalendarSource): Promise<LoadedSour
   }
 }
 
+/**
+ * node-ical nests the changed occurrences of a series inside it. Lists them next to it instead, so
+ * rules see each one; cancelled ones become exceptions of the series.
+ */
+function flattenSeries(event: VEvent): VEvent[] {
+  const changed = [...new Set(Object.values(event.recurrences ?? {}))].map(
+    (occurrence) => ({ ...occurrence, uid: event.uid }) as VEvent
+  )
+  // Without its series, a changed occurrence is both the event and its own only child.
+  if (event.recurrenceid) return changed.length > 0 ? changed : [event]
+
+  const isCancelled = ({ status }: VEvent) => status?.toUpperCase() === 'CANCELLED'
+  const exceptions = changed
+    .filter(isCancelled)
+    .map(({ recurrenceid }) => [recurrenceid!.toISOString(), recurrenceid!])
+  return [
+    { ...event, exdate: { ...event.exdate, ...Object.fromEntries(exceptions) } },
+    ...changed.filter((occurrence) => !isCancelled(occurrence)),
+  ]
+}
+
+const flatten = (loaded: LoadedSource) => ({
+  ...loaded,
+  events: loaded.events.flatMap(flattenSeries),
+})
+
 const startOf = (event: VEvent, { timezones }: LoadedSource) =>
   toInstant(event.start, resolveEventTimezone(event, timezones))
 
@@ -45,7 +71,9 @@ export function dedupeSources(sources: LoadedSource[]) {
     const events = loaded.events.flatMap((event) => {
       if (!event.uid) return [event]
       const start = startOf(event, loaded).getTime()
-      own.push([event.uid, start])
+      for (const occurrence of flattenSeries(event)) {
+        own.push([event.uid, startOf(occurrence, loaded).getTime()])
+      }
       const earlier = seen.get(event.uid)
       if (!earlier) return [event]
       if (earlier.has(start)) return []
@@ -58,7 +86,10 @@ export function dedupeSources(sources: LoadedSource[]) {
 
 /** One failing source fails the feed: calendar apps then keep their last copy, not a partial one. */
 async function loadSources(sources: CalendarSource[]) {
-  if (sources.length === 1) return [await loadSource(sources[0])]
+  if (sources.length === 1) {
+    const only = await loadSource(sources[0])
+    return [flatten(only)]
+  }
   const loaded = await Promise.all(
     sources.map((config, index) =>
       loadSource(config).catch((error) => {
@@ -67,20 +98,30 @@ async function loadSources(sources: CalendarSource[]) {
       })
     )
   )
-  return dedupeSources(loaded)
+  return dedupeSources(loaded).map(flatten)
 }
 
 export async function renderFeed(config: CalendarConfig) {
   const sources = await loadSources(config.sources)
-  const kept = limitTime(() =>
-    sources.map(({ events, timezones }) => ({
-      events: applyReplaceRules(applyRulesFilters(events, config.rules), config.replacements),
-      timezones,
-    }))
+  const results = limitTime(() =>
+    sources.map(({ events, timezones }) => {
+      const kept = applyRulesFilters(events, config.rules)
+      const keptSet = new Set(kept)
+      return {
+        events: applyReplaceRules(kept, config.replacements),
+        // Otherwise the series would show the original in place of a filtered-out occurrence.
+        dropped: events.filter((event) => event.recurrenceid && !keptSet.has(event)),
+        timezones,
+      }
+    })
   )
   const calendar = new ICalCalendar({ name: config.name })
-  for (const { events, timezones } of kept) {
-    for (const event of events) calendar.createEvent(mapVEventToICalEventData(event, timezones))
+  for (const { events, dropped, timezones } of results) {
+    const droppedByUid = Map.groupBy(dropped, ({ uid }) => uid)
+    for (const event of events) {
+      const excluded = droppedByUid.get(event.uid)?.map(({ recurrenceid }) => recurrenceid!)
+      calendar.createEvent(mapVEventToICalEventData(event, { ...timezones, excluded }))
+    }
   }
   return calendar.toString()
 }
@@ -98,10 +139,35 @@ export interface PreviewEvent {
 }
 
 const PREVIEW_LIMIT = 150
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** The dates to preview for an event: a year of occurrences for a series. */
+function occurrencesOf(event: VEvent, since: number) {
+  if (!event.rrule) return [event]
+  try {
+    return (
+      ical
+        .expandRecurringEvent(event, {
+          // A day early: dates without a timezone are only placed precisely afterwards.
+          from: new Date(since - DAY_MS),
+          to: new Date(since + 365 * DAY_MS),
+          expandOngoing: true,
+        })
+        // Changed occurrences are listed as events of their own.
+        .filter(({ isOverride }) => !isOverride)
+    )
+  } catch {
+    // Rules that repeat every few seconds are refused by node-ical.
+    return [event]
+  }
+}
 
 /** Upcoming events (kept and dropped) so the page can show what the rules do. */
 export async function previewFeed(config: FeedConfig) {
   const sources = await loadSources(config.sources)
+  const since = Date.now() - DAY_MS
+  let total = 0
+  let keptTotal = 0
   const all = limitTime(() =>
     sources.flatMap((loaded, index) => {
       const kept = applyRulesFilters(loaded.events, config.rules)
@@ -109,20 +175,22 @@ export async function previewFeed(config: FeedConfig) {
       // applyReplaceRules maps 1:1 in order, so pair source events with their rewritten copy.
       const keptBySource = new Map(kept.map((event, position) => [event, replaced[position]]))
 
-      return loaded.events.map((event) => {
+      total += loaded.events.length
+      keptTotal += kept.length
+
+      return loaded.events.flatMap((event) => {
         const timezone = resolveEventTimezone(event, loaded.timezones)
-        return {
+        return occurrencesOf(event, since).map((occurrence) => ({
           event,
           shown: keptBySource.get(event) ?? event,
           source: index,
-          start: toInstant(event.start, timezone),
-          end: event.end ? toInstant(event.end, timezone) : null,
+          start: toInstant(occurrence.start, timezone),
+          end: occurrence.end ? toInstant(occurrence.end, timezone) : null,
           kept: keptBySource.has(event),
-        }
+        }))
       })
     })
   )
-  const since = Date.now() - 24 * 60 * 60 * 1000
 
   const upcoming = all
     .filter(({ start, end }) => (end ?? start).getTime() >= since)
@@ -139,5 +207,5 @@ export async function previewFeed(config: FeedConfig) {
       kept,
     }))
 
-  return { total: all.length, kept: all.filter(({ kept }) => kept).length, events: upcoming }
+  return { total, kept: keptTotal, events: upcoming }
 }
