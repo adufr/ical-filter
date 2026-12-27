@@ -57,7 +57,15 @@ export default class CalendarsController {
 
   async show({ params, inertia }: HttpContext) {
     const calendar = await Calendar.findOrFail(params.id)
-    return inertia.render('calendars/show', { calendar: calendar.toPublic() })
+    return inertia.render(
+      'calendars/show',
+      { calendar: calendar.toPublic() },
+      {
+        title: calendar.name,
+        description:
+          'Subscribe in Google Calendar, Apple Calendar or Outlook, or duplicate it to make your own.',
+      }
+    )
   }
 
   async edit({ params, request, inertia, response, session }: HttpContext) {

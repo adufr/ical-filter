@@ -1,4 +1,5 @@
 import { test } from '@japa/runner'
+import app from '@adonisjs/core/services/app'
 import testUtils from '@adonisjs/core/services/test_utils'
 import Calendar from '#models/calendar'
 import { source } from '#services/calendar_feed'
@@ -292,5 +293,39 @@ test.group('Calendars', (group) => {
   test('unknown calendar id is a 404', async ({ client }) => {
     const response = await client.get('/c/doesnotexist.ics')
     response.assertStatus(404)
+  })
+})
+
+test.group('Link previews', (group) => {
+  group.each.setup(() => testUtils.db().withGlobalTransaction())
+  // Full HTML makes Vite compile the assets, which blocks the process long enough to fail requests.
+  group.setup(async () => {
+    const vite = await app.container.make('vite')
+    const original = vite.generateEntryPointsTags
+    vite.generateEntryPointsTags = async () => []
+    return () => {
+      vite.generateEntryPointsTags = original
+    }
+  })
+
+  test('link previews name the shared calendar, escaped', async ({ client, assert }) => {
+    const { calendar } = await createCalendar({ name: 'U12 "A" <b>' })
+    const page = await client.get(`/c/${calendar.id}`)
+    assert.include(
+      page.text(),
+      '<meta property="og:title" content="U12 &quot;A&quot; &lt;b&gt; - iCalFilter" />'
+    )
+    assert.include(page.text(), `ical-filter.arthurdufour.dev/c/${calendar.id}" />`)
+    assert.notInclude(page.text().split('</head>')[0], 'secret-token')
+
+    const home = await client.get('/')
+    assert.include(home.text(), 'content="iCalFilter - Filter and merge iCalendar feeds"')
+  })
+
+  test('link previews of an edit page leave the key out', async ({ client, assert }) => {
+    const { calendar, key } = await createCalendar()
+    const page = await client.get(`/c/${calendar.id}/edit?key=${key}`)
+    page.assertStatus(200)
+    assert.notInclude(page.text().split('</head>')[0], key)
   })
 })
