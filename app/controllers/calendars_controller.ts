@@ -1,13 +1,13 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import Calendar from '#models/calendar'
 import { previewFeed, renderFeed } from '#services/calendar_feed'
-import { FetchIcsError } from '#services/fetch_ics'
+import { FetchIcsError, USER_AGENT } from '#services/fetch_ics'
 import { calendarSchema, legacyQuerySchema, validate } from '#validators/calendar'
 import { z } from 'zod'
 
 const previewSchema = z.union([
   z.object({ id: z.string().max(32) }),
-  calendarSchema.pick({ url: true, timezone: true, rules: true, replacements: true }),
+  calendarSchema.pick({ sources: true, rules: true, replacements: true }),
 ])
 
 function sendIcs(response: HttpContext['response'], ics: string) {
@@ -43,9 +43,8 @@ export default class CalendarsController {
     const calendar = new Calendar()
     calendar.merge({
       name: data.name,
-      sourceUrl: data.url,
+      sources: data.sources,
       sourcePublic: data.sourcePublic,
-      timezone: data.timezone ?? null,
       rules: data.rules,
       replacements: data.replacements,
     })
@@ -85,9 +84,8 @@ export default class CalendarsController {
     await calendar
       .merge({
         name: data.name,
-        sourceUrl: data.url,
+        sources: data.sources,
         sourcePublic: data.sourcePublic,
-        timezone: data.timezone ?? null,
         rules: data.rules,
         replacements: data.replacements,
       })
@@ -106,8 +104,12 @@ export default class CalendarsController {
     return response.redirect('/calendars')
   }
 
-  async feed({ params, response }: HttpContext) {
+  async feed({ params, request, response }: HttpContext) {
     const calendar = await Calendar.findOrFail(params.id)
+    // Calendars that merge each other would multiply fetches at every hop, so don't nest them.
+    if (calendar.sources.length > 1 && request.header('user-agent') === USER_AGENT) {
+      return response.status(508).send('A merged calendar cannot be a source')
+    }
     try {
       return sendIcs(response, await renderFeed(calendar.config))
     } catch (error) {
@@ -119,8 +121,10 @@ export default class CalendarsController {
   async legacyFeed({ request, response }: HttpContext) {
     const result = legacyQuerySchema.safeParse(request.qs())
     if (!result.success) return response.badRequest('Invalid calendar parameters')
+    const { url, timezone, ...config } = result.data
+    const sources = [{ url, timezone: timezone ?? null }]
     try {
-      return sendIcs(response, await renderFeed(result.data))
+      return sendIcs(response, await renderFeed({ ...config, sources }))
     } catch (error) {
       return response.badGateway(error instanceof FetchIcsError ? error.message : 'Invalid source')
     }
