@@ -130,6 +130,27 @@ test.group('Calendars', (group) => {
     assert.include(JSON.stringify(shown.body()), 'secret-token')
   })
 
+  test('link previews name the shared calendar, escaped', async ({ client, assert }) => {
+    const { calendar } = await createCalendar({ name: 'U12 "A" <b>' })
+    const page = await client.get(`/c/${calendar.id}`)
+    assert.include(
+      page.text(),
+      '<meta property="og:title" content="U12 &quot;A&quot; &lt;b&gt; - iCalFilter" />'
+    )
+    assert.include(page.text(), `ical-filter.arthurdufour.dev/c/${calendar.id}" />`)
+    assert.notInclude(page.text().split('</head>')[0], 'secret-token')
+
+    const home = await client.get('/')
+    assert.include(home.text(), 'content="iCalFilter - Filter and merge iCalendar feeds"')
+  })
+
+  test('link previews of an edit page leave the key out', async ({ client, assert }) => {
+    const { calendar, key } = await createCalendar()
+    const page = await client.get(`/c/${calendar.id}/edit?key=${key}`)
+    page.assertStatus(200)
+    assert.notInclude(page.text().split('</head>')[0], key)
+  })
+
   test('lookup returns public summaries only', async ({ client, assert }) => {
     const { calendar } = await createCalendar()
     const response = await client.get(`/api/calendars?ids=${calendar.id},missing`)

@@ -4,10 +4,22 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <link rel="icon" href="/favicon.ico" />
-    <title data-inertia>iCalFilter</title>
-    <meta name="description" content="Merge, filter and rename events from any iCalendar feeds, then share the result with a short link." />
+    {{-- Link previews don't run JavaScript, so what they show must be set here, not in the Vue pages. --}}
+    @let(shareTitle = title ? title + ' - iCalFilter' : 'iCalFilter - Filter and merge iCalendar feeds')
+    @let(shareDescription = description || 'Merge, filter and rename events from any iCalendar feeds, then share the result with a short link. Free, no account.')
+    <title data-inertia>{{ shareTitle }}</title>
+    <meta name="description" content="{{ shareDescription }}" />
+    <meta property="og:type" content="website" />
     <meta property="og:site_name" content="iCalFilter" />
-    <meta property="og:image" content="https://ical-filter.arthurdufour.dev/social-card.png" />
+    <meta property="og:title" content="{{ shareTitle }}" />
+    <meta property="og:description" content="{{ shareDescription }}" />
+    {{-- url() leaves the query string out: it holds the secret key on edit pages. --}}
+    <meta property="og:url" content="https://ical-filter.arthurdufour.dev{{ request.url() }}" />
+    {{-- Apps cache the image by URL: bump v when it changes. --}}
+    <meta property="og:image" content="https://ical-filter.arthurdufour.dev/social-card.png?v=2" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="iCalFilter: filter and merge any calendar feed" />
     <meta name="twitter:card" content="summary_large_image" />
     @if(app.inProduction)
       <script defer data-domain="ical-filter.arthurdufour.dev" src="https://plausible.arthurdufour.dev/js/script.js" nonce="{{ cspNonce }}"></script>
